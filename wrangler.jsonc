@@ -27,7 +27,7 @@
     "FROM_EMAIL": "no-reply@mrforlenza.us",
     "TEACHER_NAME": "Mr. Forlenza",
     "APP_URL": "https://reports.mrforlenza.us",
-    "ACCESS_TEAM_DOMAIN": "https://the-realmmspace.cloudflareaccess.com",
+    "ACCESS_TEAM_DOMAIN": "https://the-realmspace.cloudflareaccess.com",
   },
   // secret: ACCESS_AUD (wrangler secret put ACCESS_AUD; locally in .dev.vars)
 }

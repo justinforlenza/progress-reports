@@ -14,7 +14,9 @@ export const accessAuth = () =>
         allowedAlgorithms: ['RS256'],
         verification: { aud: c.env.ACCESS_AUD, iss: c.env.ACCESS_TEAM_DOMAIN },
       })
-    } catch {
+    } catch (e) {
+      // Name only: some JWT error messages embed the token itself.
+      console.warn('access: token rejected', e instanceof Error ? e.name : String(e))
       return c.text('Forbidden', 403)
     }
     await next()
