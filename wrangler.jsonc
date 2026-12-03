@@ -5,11 +5,17 @@
   "compatibility_date": "2026-11-30",
   "workers_dev": false,
   "routes": [{ "pattern": "reports.mrforlenza.us", "custom_domain": true }],
-  "d1_databases": [{ "binding": "DB", "database_name": "progress-reports", "database_id": "23c76651-7723-46b1-8534-dd58fe3e28d2" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "progress-reports",
+      "database_id": "23c76651-7723-46b1-8534-dd58fe3e28d2",
+    },
+  ],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mrforlenza.us"] }],
   "triggers": {
     // Cron is UTC. 18:00 UTC Fri = 1 pm Eastern (standard time)
-    "crons": ["0 18 * * 5", "0 23 * * 0"],
+    "crons": ["0 18 * * FRI", "0 23 * * SUN"],
   },
   "vars": {
     "TEACHER_EMAIL": "jforlenza@brooklynsteamcenter.org",

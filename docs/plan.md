@@ -182,7 +182,7 @@ Planned layout. Files for later phases get added when their phase is built.
 └─ wrangler.jsonc
 ```
 
-Cron runs in UTC (`0 18 * * 5` = Friday 1 pm Eastern standard time; `0 23 * * 0` = Sunday). Daylight saving shifts the local time by an hour. Pick a time where that doesn't matter, or adjust in March and November.
+Cron runs in UTC (`0 18 * * FRI` = Friday 1 pm Eastern standard time; `0 23 * * SUN` = Sunday 6 pm). Use day names: Cloudflare numbers days 1–7 with 1 = Sunday, so `0` is invalid and `5` is Thursday. Daylight saving shifts the local time by an hour. Pick a time where that doesn't matter, or adjust in March and November.
 
 ## Build phases
 
@@ -211,7 +211,7 @@ Five phases, each ending in something I can use. Phase 3 alone is already useful
 
 - Unit and route tests with `vp test` (Vitest); D1-backed tests may need `@cloudflare/vitest-pool-workers` (untested with Vite+'s Vitest).
 - Test the send logic twice in a row: the second run must send nothing.
-- Trigger cron locally with `wrangler dev --test-scheduled`, then request `/__scheduled?cron=0+18+*+*+5`.
+- Trigger cron locally with `wrangler dev --test-scheduled`, then request `/__scheduled?cron=0+18+*+*+FRI`.
 - Before real use, run one full week with every parent email pointed at my own addresses.
 
 **Deployment**: see the README.
