@@ -17,6 +17,11 @@
     // Cron is UTC. 18:00 UTC Fri = 1 pm Eastern (standard time)
     "crons": ["0 18 * * FRI", "0 23 * * SUN"],
   },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true },
+    "traces": { "enabled": true },
+  },
   "vars": {
     "TEACHER_EMAIL": "jforlenza@brooklynsteamcenter.org",
     "FROM_EMAIL": "no-reply@mrforlenza.us",
