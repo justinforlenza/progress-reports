@@ -23,7 +23,7 @@ npm run check    # vp check: format, lint, type-check
 npm test         # vp test
 ```
 
-Every route sits behind Cloudflare Access, so local requests without a `Cf-Access-Jwt-Assertion` header get a 403.
+Every route sits behind Cloudflare Access in production. `npm run dev` skips the Access check (it keys off Vite's `development` mode, which the production build strips out), so local pages open without a login.
 
 ## Deploy
 
