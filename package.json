@@ -1,11 +1,11 @@
 {
-  "name": "student-report",
+  "name": "progress-reports",
   "type": "module",
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
     "preview": "$npm_execpath run build && vp preview",
-    "deploy": "$npm_execpath run build && wrangler deploy",
+    "deploy": "$npm_execpath run build && wrangler d1 migrations apply progress-reports --remote && wrangler deploy",
     "cf-typegen": "wrangler types",
     "test": "vp test",
     "check": "vp check",
