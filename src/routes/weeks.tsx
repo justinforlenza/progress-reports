@@ -65,7 +65,7 @@ const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => {
           <input type="number" name="days_absent" min="0" max="7" value={r.days_absent ?? ''} />
         </label>
         <label>
-          Tardy <input type="number" name="days_tardy" min="0" max="7" value={r.days_tardy ?? ''} />
+          Late <input type="number" name="days_late" min="0" max="7" value={r.days_late ?? ''} />
         </label>
         <label>
           Grade <input name="grade" maxlength={50} value={r.grade ?? ''} />

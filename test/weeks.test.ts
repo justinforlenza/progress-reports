@@ -16,7 +16,7 @@ afterEach(() => vi.unstubAllGlobals())
 const row = {
   days_present: '4',
   days_absent: '1',
-  days_tardy: '',
+  days_late: '',
   grade: ' B+ ',
   anecdotal: 'Good week.',
 }
@@ -52,8 +52,8 @@ describe('weekly form', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ complete: 1, total: 2 })
     expect(
-      t.rows('SELECT days_present, days_tardy, grade, skip FROM reports WHERE student_id = 1'),
-    ).toEqual([{ days_present: 4, days_tardy: null, grade: 'B+', skip: 0 }])
+      t.rows('SELECT days_present, days_late, grade, skip FROM reports WHERE student_id = 1'),
+    ).toEqual([{ days_present: 4, days_late: null, grade: 'B+', skip: 0 }])
 
     const page = await (await t.get('/weeks/1')).text()
     expect(page).toContain('Week of Nov 30')

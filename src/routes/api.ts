@@ -16,7 +16,7 @@ api.patch(
     z.object({
       days_present: count,
       days_absent: count,
-      days_tardy: count,
+      days_late: count,
       grade: text(50),
       anecdotal: text(2000),
       skip: checkbox,

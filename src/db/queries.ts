@@ -93,7 +93,7 @@ export type ReportRow = {
   group_name: string
   days_present: number | null
   days_absent: number | null
-  days_tardy: number | null
+  days_late: number | null
   grade: string | null
   anecdotal: string | null
   skip: number
@@ -102,7 +102,7 @@ export type ReportRow = {
 }
 export type ReportInput = Pick<
   ReportRow,
-  'days_present' | 'days_absent' | 'days_tardy' | 'grade' | 'anecdotal' | 'skip'
+  'days_present' | 'days_absent' | 'days_late' | 'grade' | 'anecdotal' | 'skip'
 >
 
 // Monday on or before the given YYYY-MM-DD date.
@@ -169,14 +169,14 @@ export const saveReport = async (
   (
     await db
       .prepare(
-        `UPDATE reports SET days_present = ?, days_absent = ?, days_tardy = ?, grade = ?,
+        `UPDATE reports SET days_present = ?, days_absent = ?, days_late = ?, grade = ?,
            anecdotal = ?, skip = ?
          WHERE batch_id = ? AND student_id = ? AND sent_at IS NULL`,
       )
       .bind(
         r.days_present,
         r.days_absent,
-        r.days_tardy,
+        r.days_late,
         r.grade,
         r.anecdotal,
         r.skip,

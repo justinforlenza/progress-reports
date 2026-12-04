@@ -66,7 +66,7 @@ Everything is one Worker: Hono handles the pages and API, and the same Worker's 
 Six D1 tables. A report row is unique per batch and student, which is what makes sending safe to retry. The schema is in `migrations/0001_init.sql`.
 
 - **Deactivate, don't delete.** Inactive students drop off new weeks but keep their history.
-- **Attendance** is three counts so the email can say "4 of 5 days present, 1 tardy". A single free-text field works too if you prefer.
+- **Attendance** is three counts so the email can say "4 of 5 days present, 1 late". A single free-text field works too if you prefer.
 
 ## Routes & pages
 
@@ -88,10 +88,10 @@ Server-rendered HTML with plain forms, plus a sprinkle of `fetch` for autosave. 
 | GET        | `/history`                            | Past batches; drill into any student's reports                       |
 | POST       | `/weeks`                              | Manually create a batch for a week (backup if cron misses)           |
 
-**Weekly form behaviour**
+**Weekly form behavior**
 
 - One collapsible section per group, with the group note at the top.
-- Each student row has present / absent / tardy, grade, anecdotal note and a "skip this week" box.
+- Each student row has present / absent / late, grade, anecdotal note and a "skip this week" box.
 - Fields autosave on blur; a small "Saved" marker confirms it.
 - A counter shows "18 of 24 complete". The Send button warns about blanks but still lets me send.
 
@@ -126,7 +126,7 @@ Here is Maya's progress report for Period 3 this week.
 
 This week in class: We started fractions and equivalent ratios.
 
-Attendance: 4 of 5 days present, 1 tardy
+Attendance: 4 of 5 days present, 1 late
 Current grade: B+ (88%)
 
 Notes: Maya led her group's presentation on Tuesday and asked
@@ -219,7 +219,7 @@ Five phases, each ending in something I can use. Phase 3 alone is already useful
 **Open questions**
 
 - [ ] Which day and time should the reminder arrive, and in which time zone?
-- [ ] Attendance as three counts (present / absent / tardy) or one free-text field?
+- [ ] Attendance as three counts (present / absent / late) or one free-text field?
 - [ ] Should a student with a blank grade or note be skipped automatically, or always sent?
 - [ ] Does the district allow grades to be emailed, and is there required wording or a disclaimer?
 - [ ] Which domain will send the email, and is it already on Cloudflare DNS?
