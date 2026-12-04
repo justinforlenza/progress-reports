@@ -26,6 +26,7 @@ main,
 }
 main {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 1.25rem;
 }

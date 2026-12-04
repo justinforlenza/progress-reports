@@ -6,49 +6,54 @@ import { idParam, validate } from '../validate'
 
 export const history = new Hono<{ Bindings: Env }>()
 
+const monthLabel = (weekOf: string) =>
+  new Date(`${weekOf}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
 history.get('/', async (c) => {
   const batches = await listBatches(c.env.DB)
+  const months = [...Map.groupBy(batches, (b) => monthLabel(b.week_of))]
   return c.render(
     <main>
-      <h1>History</h1>
-      {batches.length === 0 ? (
-        <p>No weeks yet.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Week of</th>
-              <th>Status</th>
-              <th>Sent</th>
-              <th>Skipped</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {batches.map((b) => (
-              <tr>
-                <td>
-                  <a href={`/weeks/${b.id}`}>{weekLabel(b.week_of)}</a>
-                </td>
-                <td>
-                  <BatchBadge status={b.status} />
-                </td>
-                <td>
-                  {b.sent} of {b.total - b.skipped}
-                </td>
-                <td>{b.skipped}</td>
-                <td>
-                  <a href={`/weeks/${b.id}/preview`}>Emails</a>
-                </td>
-              </tr>
+      <div>
+        <h1>History</h1>
+        <p class="muted">
+          Every week, newest first. For one student's reports across weeks, open them from the{' '}
+          <a href="/students">students page</a>.
+        </p>
+      </div>
+      {batches.length === 0 && <p>No weeks yet.</p>}
+      {months.map(([month, weeks], i) => (
+        // The newest month starts open; older ones start collapsed.
+        <details class="group" open={i === 0}>
+          <summary>
+            <h2 class="grow">{month}</h2>
+            <span class="muted">
+              {weeks.length} week{weeks.length === 1 ? '' : 's'}
+            </span>
+          </summary>
+          <ul class="rows">
+            {weeks.map((b) => (
+              <li>
+                <a class="name" href={`/weeks/${b.id}`}>
+                  Week of {weekLabel(b.week_of)}
+                </a>
+                <span class="muted grow">
+                  {b.sent} of {b.total - b.skipped} sent
+                  {b.skipped > 0 && `, ${b.skipped} skipped`}
+                </span>
+                <BatchBadge status={b.status} />
+                <a class="button" href={`/weeks/${b.id}/preview`}>
+                  Emails
+                </a>
+              </li>
             ))}
-          </tbody>
-        </table>
-      )}
-      <p>
-        For one student's reports across weeks, open them from the{' '}
-        <a href="/students">students page</a>.
-      </p>
+          </ul>
+        </details>
+      ))}
     </main>,
   )
 })
@@ -62,44 +67,44 @@ history.get('/students/:id', validate('param', idParam), async (c) => {
   if (!student) return c.notFound()
   return c.render(
     <main>
-      <h1>
-        {student.first_name} {student.last_name}: report history
-      </h1>
+      <div>
+        <a href="/students">Back to students</a>
+        <h1>
+          {student.first_name} {student.last_name}: report history
+        </h1>
+      </div>
       {rows.length === 0 ? (
         <p>No reports yet.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Week of</th>
-              <th>Attendance</th>
-              <th>Grade</th>
-              <th>Notes</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div class="card">
+          <div class="rows">
             {rows.map((r) => (
-              <tr>
-                <td>
-                  <a href={`/weeks/${r.batch_id}`}>{weekLabel(r.week_of)}</a>
-                </td>
-                <td>{attendance(r)}</td>
-                <td>{r.grade}</td>
-                <td style="white-space: pre-line">{r.anecdotal}</td>
-                <td>
-                  {r.skip
-                    ? 'Skipped'
-                    : r.sent_at
-                      ? `Sent ${r.sent_at} UTC`
-                      : r.send_error
-                        ? `Failed: ${r.send_error}`
-                        : 'Not sent'}
-                </td>
-              </tr>
+              <details>
+                <summary>
+                  <span class="name">Week of {weekLabel(r.week_of)}</span>
+                  <span class="muted grow">
+                    {[attendance(r), r.grade].filter(Boolean).join(' · ')}
+                  </span>
+                  {r.skip ? (
+                    <span class="badge">Skipped</span>
+                  ) : r.sent_at ? (
+                    <span class="badge ok">Sent</span>
+                  ) : r.send_error ? (
+                    <span class="badge bad">Send failed</span>
+                  ) : (
+                    <span class="badge warn">Not sent</span>
+                  )}
+                </summary>
+                <p style="white-space: pre-line">{r.anecdotal ?? 'No note written.'}</p>
+                {r.sent_at && <p class="ok">Sent {r.sent_at} UTC</p>}
+                {r.send_error && !r.sent_at && <p class="warning">Failed: {r.send_error}</p>}
+                <p>
+                  <a href={`/weeks/${r.batch_id}`}>Open this week's form</a>
+                </p>
+              </details>
             ))}
-          </tbody>
-        </table>
+          </div>
+        </div>
       )}
       <p>
         <a href={`/students/${id}`}>Edit student</a>
