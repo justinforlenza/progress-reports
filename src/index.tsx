@@ -92,6 +92,7 @@ app.route('/api', api)
 app.route('/history', history)
 
 export { app }
+export { SendReports } from './workflow'
 
 export default {
   fetch: app.fetch,

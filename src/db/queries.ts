@@ -107,6 +107,7 @@ export type ReportRow = {
   skip: number
   sent_at: string | null
   send_error: string | null
+  queued_at: string | null
   complete: number
 }
 export type ReportInput = Pick<
@@ -248,6 +249,32 @@ export const markError = (db: D1Database, batchId: number, studentId: number, er
     .prepare('UPDATE reports SET send_error = ? WHERE batch_id = ? AND student_id = ?')
     .bind(error, batchId, studentId)
     .run()
+
+// Queues every unsent, non-skipped report in the week for the background sender (sendNext).
+export const queueBatch = (db: D1Database, batchId: number) =>
+  db
+    .prepare(
+      `UPDATE reports SET queued_at = datetime('now')
+       WHERE batch_id = ? AND skip = 0 AND sent_at IS NULL AND queued_at IS NULL`,
+    )
+    .bind(batchId)
+    .run()
+
+export const unqueueBatch = (db: D1Database, batchId: number) =>
+  db.prepare('UPDATE reports SET queued_at = NULL WHERE batch_id = ?').bind(batchId).run()
+
+// Takes the week's next queued report off the queue in one statement, so two senders can't both
+// claim it. A crash after this leaves the report unsent, never sent twice.
+export const claimNext = (db: D1Database, batchId: number) =>
+  db
+    .prepare(
+      `UPDATE reports SET queued_at = NULL WHERE rowid = (
+         SELECT rowid FROM reports WHERE batch_id = ?1 AND queued_at IS NOT NULL
+         ORDER BY student_id LIMIT 1)
+       RETURNING student_id`,
+    )
+    .bind(batchId)
+    .first<{ student_id: number }>()
 
 // The batch is sent once no non-skipped report is left unsent.
 export const finishBatch = (db: D1Database, batchId: number) =>

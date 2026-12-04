@@ -18,6 +18,7 @@ Before you finish, run `vp run check` and `vp test`. Both must pass.
 ## Layout
 
 - `src/index.tsx`: the Hono app. Also exports `{ fetch, scheduled }` and the named export `app` for tests.
+- `src/workflow.ts`: the `SendReports` workflow behind the Send button.
 - `src/middleware/access.ts`: verifies the Cloudflare Access JWT on every request.
 - `src/renderer.tsx`: shared page shell (`c.render(...)`). Each page renders its own `<main>`.
 - `src/ui.tsx`: shared pop-up (`Dialog`, `Open`, `Close`) and badge components. Pop-ups are native `<dialog>`s, collapsible sections native `<details>`.
@@ -37,7 +38,7 @@ Before you finish, run `vp run check` and `vp test`. Both must pass.
 - Every route stays behind `accessAuth()`. Don't add unauthenticated routes.
 - Send one email per student, with only that student's parents in `to`. Never CC or BCC across families.
 - Only `FROM_EMAIL` may send (the binding enforces this).
-- The app never emails parents automatically. Cron only emails the teacher. Parent emails go out only from an explicit Send action.
+- The app never emails parents automatically. Parent emails go out only from an explicit Send action. Send queues the reports and starts the `SendReports` workflow (`src/workflow.ts`), which sends them one a minute. Cron only emails the teacher.
 - Deactivate students and groups. Don't delete them, because history must survive.
 - Sending must be idempotent: skip rows where `sent_at` is set and record `send_error` when a send fails.
 - No real student data in tests, fixtures or commits. Secrets go in `.dev.vars` (gitignored) or `wrangler secret`.

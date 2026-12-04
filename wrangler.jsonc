@@ -13,6 +13,8 @@
     },
   ],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mrforlenza.us"] }],
+  // Started by the Send button; sends queued reports one a minute (src/workflow.ts).
+  "workflows": [{ "name": "send-reports", "binding": "SEND_REPORTS", "class_name": "SendReports" }],
   "triggers": {
     // Cron is UTC. 18:00 UTC Fri = 1 pm Eastern (standard time)
     "crons": ["0 18 * * FRI", "0 23 * * SUN"],

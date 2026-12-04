@@ -77,6 +77,7 @@ export async function setup() {
     ACCESS_AUD: AUD,
     DB: db,
     EMAIL: email,
+    SEND_REPORTS: { create: vi.fn(async (_opts: unknown) => ({})) },
     FROM_EMAIL: 'reports@example.com',
     TEACHER_EMAIL: 'teacher@example.com',
     TEACHER_NAME: 'Test Teacher',

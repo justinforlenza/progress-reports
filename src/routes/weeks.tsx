@@ -6,6 +6,8 @@ import {
   latestBatch,
   listGroupNotes,
   listReports,
+  queueBatch,
+  unqueueBatch,
   type ReportRow,
 } from '../db/queries'
 import { loadEmails, sendBatch } from '../email/send'
@@ -266,7 +268,8 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
   if (!batch) return c.notFound()
   const emails = (await loadEmails(c.env, batch)).filter((e) => !e.report.skip)
   const skipped = (await listReports(c.env.DB, id)).filter((r) => r.skip)
-  const unsent = emails.filter((e) => !e.report.sent_at)
+  const queued = emails.filter((e) => !e.report.sent_at && e.report.queued_at)
+  const unsent = emails.filter((e) => !e.report.sent_at && !e.report.queued_at)
   const blank = unsent.filter((e) => !e.report.complete).length
   const noParents = unsent.filter((e) => e.to.length === 0).length
   const send = `Send ${unsent.length} report${unsent.length === 1 ? '' : 's'}`
@@ -285,18 +288,30 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
             <b>{blank}</b>Incomplete
           </span>
           <span class="muted">
-            <b>{emails.length - unsent.length}</b>Sent
+            <b>{queued.length}</b>Queued
+          </span>
+          <span class="muted">
+            <b>{emails.length - unsent.length - queued.length}</b>Sent
           </span>
           <span class="muted">
             <b>{skipped.length}</b>Skipped
           </span>
         </div>
+        {queued.length > 0 && (
+          <form method="post" action={`/weeks/${id}/stop`}>
+            <p>
+              Sending one a minute: {queued.length} left, about {queued.length} min. Reload to see
+              progress.
+            </p>
+            <button>Stop sending</button>
+          </form>
+        )}
         {unsent.length > 0 ? (
           <Open dialog="send" class="primary">
             {send}…
           </Open>
         ) : (
-          <p>All reports for this week are sent.</p>
+          queued.length === 0 && <p>All reports for this week are sent.</p>
         )}
       </section>
       {[...Map.groupBy(emails, (e) => e.report.group_id).values()].map((group) => (
@@ -316,6 +331,8 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
                   <span class="muted grow">{!r.sent_at && !r.complete && 'Nothing filled in'}</span>
                   {r.sent_at ? (
                     <span class="badge ok">Sent</span>
+                  ) : r.queued_at ? (
+                    <span class="badge">Queued</span>
                   ) : r.send_error ? (
                     <span class="badge bad">Send failed</span>
                   ) : to.length === 0 ? (
@@ -371,7 +388,9 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
           {skipped.length > 0 && <li>{skipped.length} skipped: no email</li>}
         </ul>
         <p class="muted">
-          Each family gets one email about their own child. Emails cannot be unsent.
+          Each family gets one email about their own child. They go out in the background, one a
+          minute (about {unsent.length} min), so you can close this page. You can stop before the
+          last one goes, but emails already sent cannot be unsent.
         </p>
         <form
           method="post"
@@ -391,7 +410,20 @@ weeks.post('/:id/send', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
   const batch = await getBatch(c.env.DB, id)
   if (!batch) return c.notFound()
-  await sendBatch(c.env, batch)
+  await queueBatch(c.env.DB, id)
+  // If a sender for this week is still running, the two just share the queue (claims are atomic).
+  try {
+    await c.env.SEND_REPORTS.create({ params: { batchId: id } })
+  } catch (err) {
+    await unqueueBatch(c.env.DB, id) // otherwise the reports would sit queued with no sender
+    throw err
+  }
+  return c.redirect(`/weeks/${id}/preview`, 303)
+})
+
+weeks.post('/:id/stop', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param')
+  await unqueueBatch(c.env.DB, id)
   return c.redirect(`/weeks/${id}/preview`, 303)
 })
 

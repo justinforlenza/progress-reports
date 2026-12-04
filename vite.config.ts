@@ -6,6 +6,9 @@ export default defineConfig({
   plugins: [cloudflare(), ssrPlugin()],
   test: {
     include: ['test/**/*.test.ts'],
+    alias: {
+      'cloudflare:workers': new URL('test/cloudflare-workers.ts', import.meta.url).pathname,
+    },
   },
   fmt: {
     semi: false,

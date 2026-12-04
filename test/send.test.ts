@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { ReportRow } from '../src/db/queries'
+import { sendNext } from '../src/email/send'
+import { SendReports } from '../src/workflow'
 import { attendance, parentReport, parentReportText, richText } from '../src/email/templates'
 import { setup } from './helpers'
 
@@ -96,6 +98,10 @@ beforeEach(async () => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+// Runs the every-minute cron enough times to empty the queue.
+const drain = async () => {
+  for (let i = 0; i < 10; i++) await sendNext(t.env, 1)
+}
 const sentTo = () => t.email.send.mock.calls.map(([m]) => (m as { to: unknown }).to)
 
 describe('preview', () => {
@@ -112,8 +118,63 @@ describe('preview', () => {
 })
 
 describe('sending', () => {
+  it('queues on Send and starts the workflow for that week', async () => {
+    expect((await t.post('/weeks/1/send', {})).status).toBe(303)
+    expect(t.email.send).not.toHaveBeenCalled()
+    const workflow = (t.env.SEND_REPORTS as unknown as { create: ReturnType<typeof vi.fn> }).create
+    expect(workflow).toHaveBeenCalledWith({ params: { batchId: 1 } })
+    expect(t.rows('SELECT student_id FROM reports WHERE queued_at IS NOT NULL')).toEqual([
+      { student_id: 1 },
+      { student_id: 2 },
+      { student_id: 3 },
+    ])
+    expect(await (await t.get('/weeks/1/preview')).text()).toContain('3 left, about 3 min')
+    await sendNext(t.env, 1)
+    expect(t.email.send).toHaveBeenCalledTimes(1)
+    await sendNext(t.env, 1)
+    expect(t.email.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('the workflow sends one report, sleeps a minute, and stops when the queue is empty', async () => {
+    await t.post('/weeks/1/send', {})
+    const log: string[] = []
+    const step = {
+      do: async (name: string, fn: () => Promise<boolean>) => (log.push(name), fn()),
+      sleep: async (name: string, d: string) => void log.push(`${name} ${d}`),
+    }
+    const wf = new SendReports({} as never, t.env)
+    await wf.run({ payload: { batchId: 1 } } as never, step as never)
+    // Ann and Ben are sent; Cat has no parents, so her step records an error and sends nothing.
+    expect(t.email.send).toHaveBeenCalledTimes(2)
+    expect(log).toEqual([
+      'send 0',
+      'wait 0 1 minute',
+      'send 1',
+      'wait 1 1 minute',
+      'send 2',
+      'wait 2 1 minute',
+      'send 3',
+    ])
+  })
+
+  it('unqueues if the workflow cannot start', async () => {
+    const create = (t.env.SEND_REPORTS as unknown as { create: ReturnType<typeof vi.fn> }).create
+    create.mockRejectedValueOnce(new Error('no workflows'))
+    expect((await t.post('/weeks/1/send', {})).status).toBe(500)
+    expect(t.rows('SELECT student_id FROM reports WHERE queued_at IS NOT NULL')).toEqual([])
+  })
+
+  it('stops sending what is still queued', async () => {
+    await t.post('/weeks/1/send', {})
+    await sendNext(t.env, 1)
+    await t.post('/weeks/1/stop', {})
+    await drain()
+    expect(t.email.send).toHaveBeenCalledTimes(1)
+  })
+
   it('sends one email per family, records errors, and never sends twice', async () => {
     expect((await t.post('/weeks/1/send', {})).status).toBe(303)
+    await drain()
     expect(sentTo()).toEqual([
       [{ name: 'Parent A1', email: 'a1@example.com' }, 'a2@example.com'],
       [{ name: 'Parent B', email: 'b@example.com' }],
@@ -140,6 +201,7 @@ describe('sending', () => {
     expect(t.rows('SELECT status FROM batches')).toEqual([{ status: 'draft' }])
 
     await t.post('/weeks/1/send', {})
+    await drain()
     expect(t.email.send).toHaveBeenCalledTimes(2)
   })
 
@@ -147,6 +209,7 @@ describe('sending', () => {
     t.email.send.mockRejectedValueOnce(new Error('mailbox unavailable'))
     t.db.sqlite.exec("INSERT INTO parents (student_id, email) VALUES (3, 'c@example.com')")
     await t.post('/weeks/1/send', {})
+    await drain()
     expect(t.rows('SELECT send_error FROM reports WHERE student_id = 1')).toEqual([
       { send_error: 'mailbox unavailable' },
     ])
@@ -172,5 +235,7 @@ describe('sending', () => {
   it('404s on an unknown week', async () => {
     expect((await t.get('/weeks/99/preview')).status).toBe(404)
     expect((await t.post('/weeks/99/send', {})).status).toBe(404)
+    await drain()
+    expect(t.email.send).not.toHaveBeenCalled()
   })
 })

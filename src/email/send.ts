@@ -1,5 +1,7 @@
 import {
+  claimNext,
   finishBatch,
+  getBatch,
   listBatchParents,
   listGroupNotes,
   listReports,
@@ -68,4 +70,14 @@ export async function sendBatch(env: Env, batch: Batch, studentId?: number) {
     if (studentId === undefined || e.report.student_id === studentId)
       await sendOne(env, batch.id, e)
   await finishBatch(env.DB, batch.id)
+}
+
+// One step of the SendReports workflow: sends the week's next queued report. Returns false once
+// nothing is left. Only reports queued by the Send button are ever sent from here.
+export async function sendNext(env: Env, batchId: number) {
+  const next = await claimNext(env.DB, batchId)
+  const batch = next && (await getBatch(env.DB, batchId))
+  if (!batch) return false
+  await sendBatch(env, batch, next.student_id)
+  return true
 }
