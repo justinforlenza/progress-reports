@@ -12,6 +12,10 @@ export const renderer = jsxRenderer(({ children }) => {
         <Link href="/src/style.css" rel="stylesheet" />
       </head>
       <body>
+        <nav>
+          <a href="/">Dashboard</a> <a href="/groups">Groups</a> <a href="/students">Students</a>{' '}
+          <a href="/history">History</a>
+        </nav>
         <main>{children}</main>
       </body>
     </html>

@@ -6,6 +6,8 @@ import { verifyWithJwks } from 'hono/utils/jwt/jwt'
 // shortcut: JWKS is fetched on every request, fine for one user; cache the keys if traffic grows.
 export const accessAuth = () =>
   createMiddleware<{ Bindings: Env }>(async (c, next) => {
+    // `vp dev` only: Vite inlines MODE at build time, so this branch is not in the deployed Worker.
+    if (import.meta.env.MODE === 'development') return next()
     const token = c.req.header('Cf-Access-Jwt-Assertion')
     if (!token) return c.text('Forbidden', 403)
     try {
