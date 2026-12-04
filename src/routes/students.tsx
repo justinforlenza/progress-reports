@@ -133,6 +133,7 @@ students.get('/:id', validate('param', idParam), async (c) => {
         <button>Save</button>
       </form>
       <p>
+        <a href={`/history/students/${id}`}>Report history</a> ·{' '}
         <a href="/students">Back to students</a>
       </p>
     </>,

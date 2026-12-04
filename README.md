@@ -2,7 +2,7 @@
 
 Weekly progress reports for one teacher. Hono on Cloudflare Workers with D1, Email Service, Cron Triggers, and Cloudflare Access. The toolchain is [Vite+](https://viteplus.dev) (`vp`).
 
-The build plan lives in [this doc](https://claude.ai/artifact/RRkuGqsDA1dsSAmufvx85u). This repo is at Phase 4 (Preview & send).
+The build plan lives in [this doc](https://claude.ai/artifact/RRkuGqsDA1dsSAmufvx85u). All five build phases are in place.
 
 ## Setup
 
@@ -23,7 +23,16 @@ vp check    # vp check: format, lint, type-check
 vp test         # vp test
 ```
 
-Every route sits behind Cloudflare Access in production. `npm run dev` skips the Access check (it keys off Vite's `development` mode, which the production build strips out), so local pages open without a login.
+Every route sits behind Cloudflare Access in production. `vp dev` skips the Access check (it keys off Vite's `development` mode, which the production build strips out), so local pages open without a login.
+
+To run a cron job locally while `vp dev` is running (the handler uses the current time, so on a Sunday this runs the nudge):
+
+```sh
+curl -X POST 'http://localhost:5173/cdn-cgi/local/explorer/api/local/scheduled?worker=progress-reports' \
+  -H 'content-type: application/json' -d '{"cron":"0 18 * * FRI"}'
+```
+
+Local emails aren't delivered: the dev server log shows each message, with links to its text and HTML.
 
 ## Deploy
 

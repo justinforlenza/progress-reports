@@ -13,7 +13,8 @@ export const renderer = jsxRenderer(({ children }) => {
       </head>
       <body>
         <nav>
-          <a href="/">Dashboard</a> <a href="/groups">Groups</a> <a href="/students">Students</a>
+          <a href="/">Dashboard</a> <a href="/groups">Groups</a> <a href="/students">Students</a>{' '}
+          <a href="/history">History</a>
         </nav>
         <main>{children}</main>
       </body>

@@ -80,6 +80,7 @@ export async function setup() {
     FROM_EMAIL: 'reports@example.com',
     TEACHER_EMAIL: 'teacher@example.com',
     TEACHER_NAME: 'Test Teacher',
+    APP_URL: 'https://reports.example.com',
   } as unknown as Env
   const auth = await token(await keyPair(), AUD)
   const { app } = await import('../src/index')
@@ -87,6 +88,7 @@ export async function setup() {
   const headers = { 'Cf-Access-Jwt-Assertion': auth, Origin: 'http://localhost' }
   return {
     db,
+    env,
     email,
     rows: (sql: string) => db.sqlite.prepare(sql).all(),
     get: (path: string) => app.request(path, { headers }, env),

@@ -1,11 +1,13 @@
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
+import { scheduled } from './cron'
 import { latestBatch } from './db/queries'
 import { weekLabel } from './email/templates'
 import { accessAuth } from './middleware/access'
 import { renderer } from './renderer'
 import { api } from './routes/api'
 import { groups } from './routes/groups'
+import { history } from './routes/history'
 import { students } from './routes/students'
 import { weeks } from './routes/weeks'
 
@@ -40,11 +42,11 @@ app.route('/groups', groups)
 app.route('/students', students)
 app.route('/weeks', weeks)
 app.route('/api', api)
+app.route('/history', history)
 
 export { app }
 
 export default {
   fetch: app.fetch,
-  // Phase 5: Friday reminder and Sunday nudge.
-  async scheduled() {},
+  scheduled,
 } satisfies ExportedHandler<Env>

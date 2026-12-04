@@ -251,3 +251,31 @@ export const finishBatch = (db: D1Database, batchId: number) =>
     )
     .bind(batchId)
     .run()
+
+export const listBatches = async (db: D1Database) =>
+  (
+    await db
+      .prepare(
+        `SELECT b.*, count(r.student_id) AS total, count(r.sent_at) AS sent,
+           coalesce(sum(r.skip), 0) AS skipped
+         FROM batches b LEFT JOIN reports r ON r.batch_id = b.id
+         GROUP BY b.id ORDER BY b.week_of DESC`,
+      )
+      .all<Batch & { total: number; sent: number; skipped: number }>()
+  ).results
+
+export const studentHistory = async (db: D1Database, studentId: number) =>
+  (
+    await db
+      .prepare(
+        `SELECT r.*, b.week_of FROM reports r JOIN batches b ON b.id = r.batch_id
+         WHERE r.student_id = ? ORDER BY b.week_of DESC`,
+      )
+      .bind(studentId)
+      .all<
+        Omit<ReportRow, 'first_name' | 'last_name' | 'group_id' | 'group_name' | 'complete'> & {
+          batch_id: number
+          week_of: string
+        }
+      >()
+  ).results

@@ -87,3 +87,44 @@ export const parentReportText = (parts: Parts) =>
     parts.outro,
     parts.signature,
   ].join('\n\n')
+
+// Emails to the teacher only: a few lines and a link to the week's form.
+const teacherEmail = async (subject: string, lines: string[], url: string) => ({
+  subject,
+  text: [...lines, `Open the form: ${url}`].join('\n\n'),
+  html: String(
+    await html`<!DOCTYPE html>${(
+        <html lang="en">
+          <body style="font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5">
+            {lines.map((l) => (
+              <p>{l}</p>
+            ))}
+            <p>
+              <a href={url}>Open the form</a>
+            </p>
+          </body>
+        </html>
+      )}`,
+  ),
+})
+
+type WeekSummary = { weekOf: string; students: number; groups: number; blank: number; url: string }
+
+export const reminderEmail = (w: WeekSummary) =>
+  teacherEmail(
+    `Weekly progress reports — week of ${weekLabel(w.weekOf)}`,
+    [
+      `Time to fill in this week's reports for ${plural(w.students, 'student')} in ${plural(w.groups, 'group')}.`,
+    ],
+    w.url,
+  )
+
+export const nudgeEmail = (w: WeekSummary) =>
+  teacherEmail(
+    `Reminder: reports not sent yet — ${w.blank} of ${w.students} still blank`,
+    [
+      `This week's progress reports (week of ${weekLabel(w.weekOf)}) haven't been sent yet.`,
+      `${w.blank} of ${plural(w.students, 'student')} still need a report.`,
+    ],
+    w.url,
+  )
