@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
-  createStudent,
+  createStudents,
   getParents,
   getStudent,
   listGroups,
@@ -22,18 +22,47 @@ const studentForm = z.object({
   parents: parentLines,
 })
 
+// Rows pasted from a spreadsheet (tab-separated) or typed as CSV: first, last, then parent cells.
+// A parent cell may hold several parents split by ';'.
+const bulkForm = z.object({
+  group_id: studentForm.shape.group_id,
+  rows: z
+    .string()
+    .transform((s) =>
+      s
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => {
+          const [first_name = '', last_name = '', ...rest] = l.split(l.includes('\t') ? '\t' : ',')
+          return { first_name, last_name, parents: rest.join('\n').replaceAll(';', '\n') }
+        }),
+    )
+    // shortcut: 200 rows keeps one D1 batch small; split the paste if a roster is ever bigger.
+    .pipe(
+      z
+        .array(z.object({ first_name: name, last_name: name, parents: parentLines }))
+        .min(1)
+        .max(200),
+    ),
+})
+
+const GroupSelect = (p: { groups: Group[]; selected?: number }) => (
+  <label>
+    Group{' '}
+    <select name="group_id" required>
+      {p.groups.map((g) => (
+        <option value={g.id} selected={g.id === p.selected}>
+          {g.name}
+        </option>
+      ))}
+    </select>
+  </label>
+)
+
 const StudentFields = (p: { groups: Group[]; student?: Student; parents?: Parent[] }) => (
   <>
-    <label>
-      Group{' '}
-      <select name="group_id" required>
-        {p.groups.map((g) => (
-          <option value={g.id} selected={g.id === p.student?.group_id}>
-            {g.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <GroupSelect groups={p.groups} selected={p.student?.group_id} />
     <label>
       First name <input name="first_name" required value={p.student?.first_name} />
     </label>
@@ -93,17 +122,46 @@ students.get('/', async (c) => {
           <a href="/groups">Add a group</a> first.
         </p>
       ) : (
-        <form method="post" action="/students" class="stack">
-          <StudentFields groups={active} />
-          <button>Add student</button>
-        </form>
+        <>
+          <form method="post" action="/students" class="stack">
+            <StudentFields groups={active} />
+            <button>Add student</button>
+          </form>
+          <h2>Add many students</h2>
+          <form method="post" action="/students/bulk" class="stack">
+            <GroupSelect groups={active} />
+            <label>
+              One student per line: first name, last name, then parent emails. Paste straight from a
+              spreadsheet, or separate with commas. No header row. Nothing is saved if any line has
+              a problem.
+              <textarea
+                name="rows"
+                rows={8}
+                required
+                placeholder={
+                  'Ana,Lopez,Ms. Rivera <rivera@example.com>,other.parent@example.com\nBen,Kim,kim@example.com'
+                }
+              ></textarea>
+            </label>
+            <button>Add students</button>
+          </form>
+        </>
       )}
     </>,
   )
 })
 
 students.post('/', validate('form', studentForm), async (c) => {
-  await createStudent(c.env.DB, c.req.valid('form'))
+  await createStudents(c.env.DB, [c.req.valid('form')])
+  return c.redirect('/students', 303)
+})
+
+students.post('/bulk', validate('form', bulkForm), async (c) => {
+  const { group_id, rows } = c.req.valid('form')
+  await createStudents(
+    c.env.DB,
+    rows.map((r) => ({ group_id, ...r })),
+  )
   return c.redirect('/students', 303)
 })
 

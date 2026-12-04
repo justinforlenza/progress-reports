@@ -85,6 +85,34 @@ describe('students', () => {
     expect(await (await get('/students')).text()).toContain('(inactive)')
   })
 
+  it('bulk-adds students from pasted rows', async () => {
+    const res = await post('/students/bulk', {
+      group_id: '2',
+      rows: 'Ann\tOne\tP One <one@example.com>\ttwo@example.com\n\nBo, Two , three@example.com; four@example.com\n',
+    })
+    expect(res.status).toBe(303)
+    expect(rows('SELECT id, group_id, first_name, last_name FROM students')).toEqual([
+      { id: 1, group_id: 2, first_name: 'Ann', last_name: 'One' },
+      { id: 2, group_id: 2, first_name: 'Bo', last_name: 'Two' },
+    ])
+    expect(rows('SELECT student_id, name, email FROM parents')).toEqual([
+      { student_id: 1, name: 'P One', email: 'one@example.com' },
+      { student_id: 1, name: null, email: 'two@example.com' },
+      { student_id: 2, name: null, email: 'three@example.com' },
+      { student_id: 2, name: null, email: 'four@example.com' },
+    ])
+  })
+
+  it('rejects a bulk upload with one bad line, saving nothing', async () => {
+    const res = await post('/students/bulk', {
+      group_id: '1',
+      rows: 'Ann,One,one@example.com\nBo,Two',
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('rows.1.parents')
+    expect(rows('SELECT * FROM students')).toEqual([])
+  })
+
   it('404s on an unknown student', async () => {
     expect((await get('/students/99')).status).toBe(404)
     const form = { group_id: '1', first_name: 'a', last_name: 'b', parents: 'a@example.com' }
