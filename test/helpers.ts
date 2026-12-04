@@ -67,3 +67,30 @@ export function fakeD1() {
     },
   }
 }
+
+// A fresh database plus signed-in request helpers. Call in beforeEach.
+export async function setup() {
+  const db = fakeD1()
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, DB: db } as unknown as Env
+  const auth = await token(await keyPair(), AUD)
+  const { app } = await import('../src/index')
+  // Origin satisfies the csrf() middleware.
+  const headers = { 'Cf-Access-Jwt-Assertion': auth, Origin: 'http://localhost' }
+  return {
+    db,
+    rows: (sql: string) => db.sqlite.prepare(sql).all(),
+    get: (path: string) => app.request(path, { headers }, env),
+    post: (path: string, form: Record<string, string>) =>
+      app.request(path, { method: 'POST', headers, body: new URLSearchParams(form) }, env),
+    patch: (path: string, json: unknown) =>
+      app.request(
+        path,
+        {
+          method: 'PATCH',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify(json),
+        },
+        env,
+      ),
+  }
+}

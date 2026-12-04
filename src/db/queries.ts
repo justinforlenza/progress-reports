@@ -83,3 +83,132 @@ export const updateStudent = (db: D1Database, id: number, s: StudentInput & { ac
         .bind(id, p.name, p.email),
     ),
   ])
+
+export type Batch = { id: number; week_of: string; status: string; sent_at: string | null }
+export type ReportRow = {
+  student_id: number
+  first_name: string
+  last_name: string
+  group_id: number
+  group_name: string
+  days_present: number | null
+  days_absent: number | null
+  days_tardy: number | null
+  grade: string | null
+  anecdotal: string | null
+  skip: number
+  sent_at: string | null
+  complete: number
+}
+export type ReportInput = Pick<
+  ReportRow,
+  'days_present' | 'days_absent' | 'days_tardy' | 'grade' | 'anecdotal' | 'skip'
+>
+
+// Monday on or before the given YYYY-MM-DD date.
+const MONDAY = "date(?, '-6 days', 'weekday 1')"
+// Skipped rows count as done: there is nothing left to fill in.
+const COMPLETE =
+  'skip = 1 OR (days_present IS NOT NULL AND grade IS NOT NULL AND anecdotal IS NOT NULL)'
+
+// Idempotent: re-running for the same week only adds students who became active since.
+export const createBatch = async (db: D1Database, date: string) => {
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO batches (week_of) VALUES (${MONDAY})`).bind(date),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO reports (batch_id, student_id)
+         SELECT b.id, s.id FROM batches b, students s
+         JOIN groups g ON g.id = s.group_id AND g.active = 1
+         WHERE b.week_of = ${MONDAY} AND s.active = 1`,
+      )
+      .bind(date),
+  ])
+  const row = await db
+    .prepare(`SELECT id FROM batches WHERE week_of = ${MONDAY}`)
+    .bind(date)
+    .first<{ id: number }>()
+  return row!.id
+}
+
+export const getBatch = (db: D1Database, id: number) =>
+  db.prepare('SELECT * FROM batches WHERE id = ?').bind(id).first<Batch>()
+
+export const listReports = async (db: D1Database, batchId: number) =>
+  (
+    await db
+      .prepare(
+        `SELECT r.*, s.first_name, s.last_name, s.group_id, g.name AS group_name,
+           (${COMPLETE}) AS complete
+         FROM reports r
+         JOIN students s ON s.id = r.student_id
+         JOIN groups g ON g.id = s.group_id
+         WHERE r.batch_id = ?
+         ORDER BY g.name, s.last_name, s.first_name`,
+      )
+      .bind(batchId)
+      .all<ReportRow>()
+  ).results
+
+export const batchProgress = async (db: D1Database, batchId: number) =>
+  (await db
+    .prepare(
+      `SELECT count(*) AS total, coalesce(sum(${COMPLETE}), 0) AS complete
+       FROM reports WHERE batch_id = ?`,
+    )
+    .bind(batchId)
+    .first<{ total: number; complete: number }>())!
+
+// Sent rows are locked so history matches what parents received.
+export const saveReport = async (
+  db: D1Database,
+  batchId: number,
+  studentId: number,
+  r: ReportInput,
+) =>
+  (
+    await db
+      .prepare(
+        `UPDATE reports SET days_present = ?, days_absent = ?, days_tardy = ?, grade = ?,
+           anecdotal = ?, skip = ?
+         WHERE batch_id = ? AND student_id = ? AND sent_at IS NULL`,
+      )
+      .bind(
+        r.days_present,
+        r.days_absent,
+        r.days_tardy,
+        r.grade,
+        r.anecdotal,
+        r.skip,
+        batchId,
+        studentId,
+      )
+      .run()
+  ).meta.changes > 0
+
+export const listGroupNotes = async (db: D1Database, batchId: number) =>
+  (
+    await db
+      .prepare('SELECT group_id, note FROM group_notes WHERE batch_id = ?')
+      .bind(batchId)
+      .all<{ group_id: number; note: string | null }>()
+  ).results
+
+export const saveGroupNote = async (
+  db: D1Database,
+  batchId: number,
+  groupId: number,
+  note: string | null,
+) =>
+  (
+    await db
+      .prepare(
+        `INSERT INTO group_notes (batch_id, group_id, note)
+         SELECT ?1, ?2, ?3
+         WHERE EXISTS (SELECT 1 FROM batches WHERE id = ?1)
+           AND EXISTS (SELECT 1 FROM groups WHERE id = ?2)
+         ON CONFLICT (batch_id, group_id) DO UPDATE SET note = excluded.note`,
+      )
+      .bind(batchId, groupId, note)
+      .run()
+  ).meta.changes > 0

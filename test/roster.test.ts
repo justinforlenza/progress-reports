@@ -1,34 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { app } from '../src/index'
-import { AUD, fakeD1, keyPair, TEAM, token } from './helpers'
+import { setup } from './helpers'
 
-let db: ReturnType<typeof fakeD1>
-let env: Env
-let auth: string
-
+let t: Awaited<ReturnType<typeof setup>>
 beforeEach(async () => {
-  db = fakeD1()
-  env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, DB: db } as unknown as Env
-  auth = await token(await keyPair(), AUD)
+  t = await setup()
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const get = (path: string) =>
-  app.request(path, { headers: { 'Cf-Access-Jwt-Assertion': auth } }, env)
-
-const post = (path: string, form: Record<string, string>) =>
-  app.request(
-    path,
-    {
-      method: 'POST',
-      // Origin satisfies the csrf() middleware.
-      headers: { 'Cf-Access-Jwt-Assertion': auth, Origin: 'http://localhost' },
-      body: new URLSearchParams(form),
-    },
-    env,
-  )
-
-const rows = (sql: string) => db.sqlite.prepare(sql).all()
+const get = (path: string) => t.get(path)
+const post = (path: string, form: Record<string, string>) => t.post(path, form)
+const rows = (sql: string) => t.rows(sql)
 
 describe('groups', () => {
   it('adds, renames and deactivates a group', async () => {
@@ -50,7 +31,7 @@ describe('groups', () => {
 })
 
 describe('students', () => {
-  beforeEach(() => db.sqlite.exec("INSERT INTO groups (name) VALUES ('Alpha'), ('Beta')"))
+  beforeEach(() => t.db.sqlite.exec("INSERT INTO groups (name) VALUES ('Alpha'), ('Beta')"))
 
   it('adds a student with several parents', async () => {
     const res = await post('/students', {

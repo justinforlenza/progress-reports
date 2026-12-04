@@ -36,3 +36,39 @@ td {
 .stack label:has(input[type='checkbox']) {
   display: block;
 }
+details {
+  margin: 1rem 0;
+}
+summary {
+  font-size: 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.group-note textarea,
+.report textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.report fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+.report input[type='number'] {
+  width: 3.5rem;
+}
+.report .wide {
+  flex-basis: 100%;
+}
+.saved {
+  color: #2a7a2a;
+  font-size: 0.875rem;
+}
+.saved.error {
+  color: #b00020;
+}
+textarea {
+  font: inherit;
+}

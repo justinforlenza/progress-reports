@@ -3,8 +3,10 @@ import { csrf } from 'hono/csrf'
 import { latestBatch } from './db/queries'
 import { accessAuth } from './middleware/access'
 import { renderer } from './renderer'
+import { api } from './routes/api'
 import { groups } from './routes/groups'
 import { students } from './routes/students'
+import { weekLabel, weeks } from './routes/weeks'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -17,17 +19,26 @@ app.get('/', async (c) => {
       <h1>Progress Reports</h1>
       {batch ? (
         <p>
-          Week of {batch.week_of}: {batch.status}
+          <a href={`/weeks/${batch.id}`}>Week of {weekLabel(batch.week_of)}</a>: {batch.status}
         </p>
       ) : (
         <p>No weekly batch yet.</p>
       )}
+      <form method="post" action="/weeks">
+        <label>
+          Start the week containing{' '}
+          <input type="date" name="date" required value={new Date().toISOString().slice(0, 10)} />
+        </label>{' '}
+        <button>Open form</button>
+      </form>
     </>,
   )
 })
 
 app.route('/groups', groups)
 app.route('/students', students)
+app.route('/weeks', weeks)
+app.route('/api', api)
 
 export { app }
 

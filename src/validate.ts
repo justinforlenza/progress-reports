@@ -46,3 +46,17 @@ export const parentLines = z
 
 export const formatParent = (p: { name: string | null; email: string }) =>
   p.name ? `${p.name} <${p.email}>` : p.email
+
+// Form values arrive as strings; blank means "not filled in yet" (NULL).
+export const count = z
+  .string()
+  .trim()
+  .transform((v) => (v === '' ? null : Number(v)))
+  .pipe(z.number().int().min(0).max(7).nullable())
+
+export const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
