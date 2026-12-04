@@ -39,7 +39,7 @@ describe('parent report template', () => {
     expect(parentReportText(parts)).toBe(
       [
         'Dear Parent One and Parent Two,',
-        "Here is Ann's progress report for Alpha this week.",
+        "Here is Ann's progress report for this week.",
         'This week in class: Fractions.',
         'Attendance: 4 of 5 days present, 1 late',
         'Notes: Great week.',

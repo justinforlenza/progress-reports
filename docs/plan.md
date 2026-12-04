@@ -122,7 +122,7 @@ Subject: Weekly progress report for Maya — week of Nov 30
 
 Dear Ms. Rivera,
 
-Here is Maya's progress report for Period 3 this week.
+Here is Maya's progress report for this week.
 
 This week in class: We started fractions and equivalent ratios.
 

@@ -45,7 +45,7 @@ export const parentReport = ({ report: r, parents, note, weekOf, teacherName }: 
   return {
     subject: `Weekly progress report for ${r.first_name} — week of ${weekLabel(weekOf)}`,
     greeting: `Dear ${names.length ? joinAnd(names) : 'Parent or Guardian'},`,
-    intro: `Here is ${r.first_name}'s progress report for ${r.group_name} this week.`,
+    intro: `Here is ${r.first_name}'s progress report for this week.`,
     fields: fields.filter((f): f is [string, string] => !!f[1]),
     outro: 'Reply to this email with any questions.',
     signature: teacherName,
