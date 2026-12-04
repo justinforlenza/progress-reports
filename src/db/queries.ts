@@ -98,6 +98,7 @@ export type ReportRow = {
   anecdotal: string | null
   skip: number
   sent_at: string | null
+  send_error: string | null
   complete: number
 }
 export type ReportInput = Pick<
@@ -212,3 +213,41 @@ export const saveGroupNote = async (
       .bind(batchId, groupId, note)
       .run()
   ).meta.changes > 0
+
+export const listBatchParents = async (db: D1Database, batchId: number) =>
+  (
+    await db
+      .prepare(
+        `SELECT p.student_id, p.name, p.email FROM parents p
+         JOIN reports r ON r.student_id = p.student_id
+         WHERE r.batch_id = ? ORDER BY p.id`,
+      )
+      .bind(batchId)
+      .all<Parent & { student_id: number }>()
+  ).results
+
+export const markSent = (db: D1Database, batchId: number, studentId: number) =>
+  db
+    .prepare(
+      `UPDATE reports SET sent_at = datetime('now'), send_error = NULL
+       WHERE batch_id = ? AND student_id = ?`,
+    )
+    .bind(batchId, studentId)
+    .run()
+
+export const markError = (db: D1Database, batchId: number, studentId: number, error: string) =>
+  db
+    .prepare('UPDATE reports SET send_error = ? WHERE batch_id = ? AND student_id = ?')
+    .bind(error, batchId, studentId)
+    .run()
+
+// The batch is sent once no non-skipped report is left unsent.
+export const finishBatch = (db: D1Database, batchId: number) =>
+  db
+    .prepare(
+      `UPDATE batches SET status = 'sent', sent_at = datetime('now')
+       WHERE id = ?1 AND status != 'sent' AND NOT EXISTS (
+         SELECT 1 FROM reports WHERE batch_id = ?1 AND skip = 0 AND sent_at IS NULL)`,
+    )
+    .bind(batchId)
+    .run()

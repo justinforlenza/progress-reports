@@ -71,13 +71,23 @@ export function fakeD1() {
 // A fresh database plus signed-in request helpers. Call in beforeEach.
 export async function setup() {
   const db = fakeD1()
-  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, DB: db } as unknown as Env
+  const email = { send: vi.fn(async (_msg: unknown) => ({ messageId: 'test' })) }
+  const env = {
+    ACCESS_TEAM_DOMAIN: TEAM,
+    ACCESS_AUD: AUD,
+    DB: db,
+    EMAIL: email,
+    FROM_EMAIL: 'reports@example.com',
+    TEACHER_EMAIL: 'teacher@example.com',
+    TEACHER_NAME: 'Test Teacher',
+  } as unknown as Env
   const auth = await token(await keyPair(), AUD)
   const { app } = await import('../src/index')
   // Origin satisfies the csrf() middleware.
   const headers = { 'Cf-Access-Jwt-Assertion': auth, Origin: 'http://localhost' }
   return {
     db,
+    email,
     rows: (sql: string) => db.sqlite.prepare(sql).all(),
     get: (path: string) => app.request(path, { headers }, env),
     post: (path: string, form: Record<string, string>) =>

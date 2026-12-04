@@ -1,12 +1,13 @@
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { latestBatch } from './db/queries'
+import { weekLabel } from './email/templates'
 import { accessAuth } from './middleware/access'
 import { renderer } from './renderer'
 import { api } from './routes/api'
 import { groups } from './routes/groups'
 import { students } from './routes/students'
-import { weekLabel, weeks } from './routes/weeks'
+import { weeks } from './routes/weeks'
 
 const app = new Hono<{ Bindings: Env }>()
 

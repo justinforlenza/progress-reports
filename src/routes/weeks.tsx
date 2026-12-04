@@ -1,16 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { createBatch, getBatch, listGroupNotes, listReports, type ReportRow } from '../db/queries'
+import { loadEmails, sendBatch } from '../email/send'
+import { ParentReportBody, weekLabel } from '../email/templates'
 import { idParam, validate } from '../validate'
 
 export const weeks = new Hono<{ Bindings: Env }>()
-
-export const weekLabel = (weekOf: string) =>
-  new Date(`${weekOf}T00:00:00Z`).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
 
 weeks.post('/', validate('form', z.object({ date: z.iso.date() })), async (c) => {
   const id = await createBatch(c.env.DB, c.req.valid('form').date)
@@ -102,6 +97,9 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
       <p id="counter" role="status">
         {complete} of {reports.length} complete
       </p>
+      <p>
+        <a href={`/weeks/${id}/preview`}>Preview and send</a>
+      </p>
       {reports.length === 0 && (
         <p>
           No students in this week. <a href="/students">Add students</a>, then start the week again
@@ -129,3 +127,101 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
     </>,
   )
 })
+
+const missing = (r: ReportRow) =>
+  [
+    r.days_present === null && 'days present',
+    r.grade === null && 'grade',
+    r.anecdotal === null && 'note',
+  ].filter(Boolean)
+
+weeks.get('/:id/preview', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param')
+  const batch = await getBatch(c.env.DB, id)
+  if (!batch) return c.notFound()
+  const emails = (await loadEmails(c.env, batch)).filter((e) => !e.report.skip)
+  const skipped = (await listReports(c.env.DB, id)).filter((r) => r.skip)
+  const unsent = emails.filter((e) => !e.report.sent_at)
+  const blank = unsent.filter((e) => !e.report.complete).length
+  const confirm = blank
+    ? `if (!confirm('${blank} of these reports are incomplete. Send anyway?')) return false;`
+    : ''
+  return c.render(
+    <>
+      <h1>Preview: week of {weekLabel(batch.week_of)}</h1>
+      <p>
+        <a href={`/weeks/${id}`}>Back to the form</a>
+      </p>
+      {unsent.length > 0 ? (
+        <form
+          method="post"
+          action={`/weeks/${id}/send`}
+          onsubmit={`${confirm} this.querySelector('button').disabled = true`}
+        >
+          <button>
+            Send {unsent.length} report{unsent.length === 1 ? '' : 's'}
+          </button>
+          {blank > 0 && <span class="warning"> {blank} incomplete</span>}
+        </form>
+      ) : (
+        <p>All reports for this week are sent.</p>
+      )}
+      {emails.map(({ report: r, to, parts }) => (
+        <article class="email">
+          <h2>
+            {r.first_name} {r.last_name}
+          </h2>
+          {r.sent_at ? (
+            <p class="ok">Sent {r.sent_at} UTC</p>
+          ) : (
+            <>
+              {r.send_error && <p class="warning">Send failed: {r.send_error}</p>}
+              {!r.complete && <p class="warning">Missing: {missing(r).join(', ')}</p>}
+              <form method="post" action={`/weeks/${id}/send/${r.student_id}`}>
+                <button>{r.send_error ? 'Retry' : 'Send'} this report only</button>
+              </form>
+            </>
+          )}
+          <dl>
+            <dt>To</dt>
+            <dd>
+              {to.length ? (
+                to.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(', ')
+              ) : (
+                <span class="warning">No parent emails</span>
+              )}
+            </dd>
+            <dt>Subject</dt>
+            <dd>{parts.subject}</dd>
+          </dl>
+          <div class="email-body">
+            <ParentReportBody parts={parts} />
+          </div>
+        </article>
+      ))}
+      {skipped.length > 0 && (
+        <p>Skipped this week: {skipped.map((r) => `${r.first_name} ${r.last_name}`).join(', ')}</p>
+      )}
+    </>,
+  )
+})
+
+weeks.post('/:id/send', validate('param', idParam), async (c) => {
+  const { id } = c.req.valid('param')
+  const batch = await getBatch(c.env.DB, id)
+  if (!batch) return c.notFound()
+  await sendBatch(c.env, batch)
+  return c.redirect(`/weeks/${id}/preview`, 303)
+})
+
+weeks.post(
+  '/:id/send/:studentId',
+  validate('param', idParam.extend({ studentId: z.coerce.number().int().positive() })),
+  async (c) => {
+    const { id, studentId } = c.req.valid('param')
+    const batch = await getBatch(c.env.DB, id)
+    if (!batch) return c.notFound()
+    await sendBatch(c.env, batch, studentId)
+    return c.redirect(`/weeks/${id}/preview`, 303)
+  },
+)

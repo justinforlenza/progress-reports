@@ -2,7 +2,7 @@
 
 Weekly progress reports for one teacher. Hono on Cloudflare Workers with D1, Email Service, Cron Triggers, and Cloudflare Access. The toolchain is [Vite+](https://viteplus.dev) (`vp`).
 
-The build plan lives in [this doc](https://claude.ai/artifact/RRkuGqsDA1dsSAmufvx85u). This repo is at Phase 3 (Weekly form).
+The build plan lives in [this doc](https://claude.ai/artifact/RRkuGqsDA1dsSAmufvx85u). This repo is at Phase 4 (Preview & send).
 
 ## Setup
 

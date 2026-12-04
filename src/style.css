@@ -72,3 +72,26 @@ summary {
 textarea {
   font: inherit;
 }
+.warning {
+  color: #b00020;
+}
+.ok {
+  color: #2a7a2a;
+}
+.email {
+  border-top: 1px solid #ddd;
+  margin-top: 1.5rem;
+}
+.email dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+.email dd {
+  margin: 0;
+}
+.email-body {
+  border: 1px solid #ddd;
+  padding: 0 1rem;
+  background: #fafafa;
+}
