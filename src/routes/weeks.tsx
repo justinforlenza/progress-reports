@@ -1,9 +1,17 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { createBatch, getBatch, listGroupNotes, listReports, type ReportRow } from '../db/queries'
+import {
+  createBatch,
+  getBatch,
+  latestBatch,
+  listGroupNotes,
+  listReports,
+  type ReportRow,
+} from '../db/queries'
 import { loadEmails, sendBatch } from '../email/send'
 import { ParentReportBody, weekLabel } from '../email/templates'
-import { idParam, validate } from '../validate'
+import { Close, Dialog, Open } from '../ui'
+import { formatParent, idParam, validate } from '../validate'
 
 export const weeks = new Hono<{ Bindings: Env }>()
 
@@ -12,10 +20,18 @@ weeks.post('/', validate('form', z.object({ date: z.iso.date() })), async (c) =>
   return c.redirect(`/weeks/${id}`, 303)
 })
 
+weeks.get('/latest', async (c) => {
+  const batch = await latestBatch(c.env.DB)
+  return c.redirect(batch ? `/weeks/${batch.id}` : '/')
+})
+
 // Saves a row when a field changes (text fields: on blur). Each form posts its whole row;
 // saves for one form are chained so an older save can't land after a newer one.
+// After a save the row's badge and the class and week counts are brought up to date. The badge
+// rule mirrors COMPLETE in db/queries.ts.
 const autosave = `
 const counter = document.getElementById('counter')
+const bar = document.getElementById('bar')
 document.addEventListener('change', (e) => {
   const form = e.target.form
   if (!form || !form.dataset.autosave) return
@@ -32,8 +48,21 @@ document.addEventListener('change', (e) => {
       })
       if (!res.ok) throw new Error(await res.text())
       const p = await res.json()
-      if (p.total !== undefined) counter.textContent = p.complete + ' of ' + p.total + ' complete'
       status.textContent = 'Saved'
+      const row = form.closest('.row')
+      if (!row) return
+      counter.textContent = p.complete + ' of ' + p.total + ' complete'
+      bar.value = p.complete
+      const f = form.elements
+      const filled = f.days_present.value && f.grade.value.trim() && f.anecdotal.value.trim()
+      const badge = row.querySelector('.badge')
+      badge.textContent = f.skip.checked ? 'Skipped' : filled ? 'Complete' : 'Incomplete'
+      badge.className = 'badge' + (f.skip.checked ? '' : filled ? ' ok' : ' warn')
+      row.dataset.complete = f.skip.checked || filled ? 1 : 0
+      const group = row.closest('.group')
+      group.querySelector('.count').textContent =
+        group.querySelectorAll('.row[data-complete="1"]').length +
+        ' of ' + group.querySelectorAll('.row').length + ' complete'
     } catch (err) {
       status.textContent = 'Not saved: ' + err.message
       status.classList.add('error')
@@ -42,43 +71,57 @@ document.addEventListener('change', (e) => {
 })
 `
 
-const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => {
-  const id = `s${r.student_id}`
-  return (
+const ReportBadge = ({ r }: { r: ReportRow }) =>
+  r.sent_at ? (
+    <span class="badge ok">Sent</span>
+  ) : r.skip ? (
+    <span class="badge">Skipped</span>
+  ) : r.complete ? (
+    <span class="badge ok">Complete</span>
+  ) : (
+    <span class="badge warn">Incomplete</span>
+  )
+
+// Rows that still need work start open; finished ones start collapsed.
+const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
+  <details class="row" data-complete={r.complete} open={!r.complete && !r.sent_at}>
+    <summary>
+      <span class="name grow">
+        {r.first_name} {r.last_name}
+      </span>
+      <ReportBadge r={r} />
+    </summary>
     <form class="report" data-autosave={`/api/weeks/${batchId}/reports/${r.student_id}`}>
       <fieldset disabled={!!r.sent_at}>
-        <legend>
-          {r.first_name} {r.last_name}
-          {r.sent_at && ' (sent)'}
-        </legend>
         <label>
-          Present{' '}
+          Days present
           <input type="number" name="days_present" min="0" max="7" value={r.days_present ?? ''} />
         </label>
         <label>
-          Absent{' '}
+          Days absent
           <input type="number" name="days_absent" min="0" max="7" value={r.days_absent ?? ''} />
         </label>
         <label>
-          Late <input type="number" name="days_late" min="0" max="7" value={r.days_late ?? ''} />
+          Days late
+          <input type="number" name="days_late" min="0" max="7" value={r.days_late ?? ''} />
         </label>
-        <label>
-          Grade <input name="grade" maxlength={50} value={r.grade ?? ''} />
+        <label class="grow">
+          Grade <input name="grade" maxlength={50} placeholder="B+ (88%)" value={r.grade ?? ''} />
         </label>
-        <label class="wide" for={`${id}-note`}>
-          Note
+        <label class="wide">
+          Note to parents
+          <textarea name="anecdotal" rows={2} maxlength={2000}>
+            {r.anecdotal ?? ''}
+          </textarea>
         </label>
-        <textarea id={`${id}-note`} class="wide" name="anecdotal" rows={2} maxlength={2000}>
-          {r.anecdotal ?? ''}
-        </textarea>
-        <label>
-          <input type="checkbox" name="skip" checked={r.skip === 1} /> Skip this week
+        <label class="grow">
+          <input type="checkbox" name="skip" checked={r.skip === 1} /> Skip this student this week
         </label>
         <span class="saved" role="status"></span>
       </fieldset>
     </form>
-  )
-}
+  </details>
+)
 
 weeks.get('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
@@ -93,36 +136,52 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
   const complete = reports.filter((r) => r.complete).length
   return c.render(
     <>
-      <h1>Week of {weekLabel(batch.week_of)}</h1>
-      <p id="counter" role="status">
-        {complete} of {reports.length} complete
-      </p>
-      <p>
-        <a href={`/weeks/${id}/preview`}>Preview and send</a>
-      </p>
-      {reports.length === 0 && (
-        <p>
-          No students in this week. <a href="/students">Add students</a>, then start the week again
-          from the dashboard.
-        </p>
-      )}
-      {[...byGroup].map(([groupId, rows]) => (
-        <details open>
-          <summary>{rows[0].group_name}</summary>
-          <form class="group-note" data-autosave={`/api/weeks/${id}/groups/${groupId}/note`}>
-            <label>
-              This week in class
-              <textarea name="note" rows={2} maxlength={2000}>
-                {noteFor.get(groupId) ?? ''}
-              </textarea>
-            </label>
-            <span class="saved" role="status"></span>
-          </form>
-          {rows.map((r) => (
-            <ReportForm batchId={id} r={r} />
-          ))}
-        </details>
-      ))}
+      <div class="sticky">
+        <div class="bar">
+          <h1>Week of {weekLabel(batch.week_of)}</h1>
+          <div class="grow">
+            <p id="counter" class="muted" role="status">
+              {complete} of {reports.length} complete
+            </p>
+            <progress id="bar" value={complete} max={reports.length || 1} />
+          </div>
+          <a class="button primary" href={`/weeks/${id}/preview`}>
+            Preview and send
+          </a>
+        </div>
+      </div>
+      <main>
+        {reports.length === 0 && (
+          <p>
+            No students in this week. <a href="/students">Add students</a>, then start the week
+            again from the dashboard.
+          </p>
+        )}
+        {[...byGroup].map(([groupId, rows]) => (
+          <details class="group" open>
+            <summary>
+              <h2 class="grow">{rows[0].group_name}</h2>
+              <span class="count muted">
+                {rows.filter((r) => r.complete).length} of {rows.length} complete
+              </span>
+            </summary>
+            <form class="group-note" data-autosave={`/api/weeks/${id}/groups/${groupId}/note`}>
+              <label>
+                This week in class (goes in every {rows[0].group_name} email)
+                <textarea name="note" rows={2} maxlength={2000}>
+                  {noteFor.get(groupId) ?? ''}
+                </textarea>
+              </label>
+              <span class="saved" role="status"></span>
+            </form>
+            <div class="rows">
+              {rows.map((r) => (
+                <ReportForm batchId={id} r={r} />
+              ))}
+            </div>
+          </details>
+        ))}
+      </main>
       <script dangerouslySetInnerHTML={{ __html: autosave }} />
     </>,
   )
@@ -143,66 +202,124 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
   const skipped = (await listReports(c.env.DB, id)).filter((r) => r.skip)
   const unsent = emails.filter((e) => !e.report.sent_at)
   const blank = unsent.filter((e) => !e.report.complete).length
-  const confirm = blank
-    ? `if (!confirm('${blank} of these reports are incomplete. Send anyway?')) return false;`
-    : ''
+  const noParents = unsent.filter((e) => e.to.length === 0).length
+  const send = `Send ${unsent.length} report${unsent.length === 1 ? '' : 's'}`
   return c.render(
-    <>
-      <h1>Preview: week of {weekLabel(batch.week_of)}</h1>
-      <p>
+    <main>
+      <div>
         <a href={`/weeks/${id}`}>Back to the form</a>
-      </p>
-      {unsent.length > 0 ? (
+        <h1>Preview: week of {weekLabel(batch.week_of)}</h1>
+      </div>
+      <section class="card row-flex">
+        <div class="tiles grow">
+          <span class="ok">
+            <b>{unsent.length - blank}</b>Ready
+          </span>
+          <span class="muted">
+            <b>{blank}</b>Incomplete
+          </span>
+          <span class="muted">
+            <b>{emails.length - unsent.length}</b>Sent
+          </span>
+          <span class="muted">
+            <b>{skipped.length}</b>Skipped
+          </span>
+        </div>
+        {unsent.length > 0 ? (
+          <Open dialog="send" class="primary">
+            {send}…
+          </Open>
+        ) : (
+          <p>All reports for this week are sent.</p>
+        )}
+      </section>
+      {[...Map.groupBy(emails, (e) => e.report.group_id).values()].map((group) => (
+        <details class="group" open>
+          <summary>
+            <h2 class="grow">{group[0].report.group_name}</h2>
+            <span class="muted">{group.length} emails</span>
+          </summary>
+          <div class="rows">
+            {group.map(({ report: r, to, parts }) => (
+              // Failed sends and students nobody can be emailed about start open.
+              <details class="email" open={!r.sent_at && (!!r.send_error || to.length === 0)}>
+                <summary>
+                  <span class="name">
+                    {r.first_name} {r.last_name}
+                  </span>
+                  <span class="muted grow">
+                    {!r.sent_at && !r.complete && `Missing: ${missing(r).join(', ')}`}
+                  </span>
+                  {r.sent_at ? (
+                    <span class="badge ok">Sent</span>
+                  ) : r.send_error ? (
+                    <span class="badge bad">Send failed</span>
+                  ) : to.length === 0 ? (
+                    <span class="badge bad">Cannot send</span>
+                  ) : r.complete ? (
+                    <span class="badge ok">Ready</span>
+                  ) : (
+                    <span class="badge warn">Incomplete</span>
+                  )}
+                </summary>
+                {r.sent_at ? (
+                  <p class="ok">Sent {r.sent_at} UTC</p>
+                ) : (
+                  r.send_error && <p class="warning">Send failed: {r.send_error}</p>
+                )}
+                <dl>
+                  <dt>To</dt>
+                  <dd>
+                    {to.length ? (
+                      to.map(formatParent).join(', ')
+                    ) : (
+                      <span class="warning">
+                        No parent emails. <a href={`/students/${r.student_id}`}>Add one</a>
+                      </span>
+                    )}
+                  </dd>
+                  <dt>Subject</dt>
+                  <dd>{parts.subject}</dd>
+                </dl>
+                <div class="email-body">
+                  <ParentReportBody parts={parts} />
+                </div>
+                {!r.sent_at && (
+                  <form method="post" action={`/weeks/${id}/send/${r.student_id}`}>
+                    <button>{r.send_error ? 'Retry' : 'Send'} this report only</button>
+                  </form>
+                )}
+              </details>
+            ))}
+          </div>
+        </details>
+      ))}
+      {skipped.length > 0 && (
+        <p class="muted">
+          Skipped this week: {skipped.map((r) => `${r.first_name} ${r.last_name}`).join(', ')}
+        </p>
+      )}
+      <Dialog id="send" title={`${send} to parents?`}>
+        <ul>
+          <li>{unsent.length - blank} complete</li>
+          {blank > 0 && <li>{blank} incomplete: sent with the empty lines left out</li>}
+          {noParents > 0 && <li>{noParents} with no parent email: these will not go out</li>}
+          {skipped.length > 0 && <li>{skipped.length} skipped: no email</li>}
+        </ul>
+        <p class="muted">
+          Each family gets one email about their own child. Emails cannot be unsent.
+        </p>
         <form
           method="post"
           action={`/weeks/${id}/send`}
-          onsubmit={`${confirm} this.querySelector('button').disabled = true`}
+          class="actions"
+          onsubmit="this.querySelector('.primary').disabled = true"
         >
-          <button>
-            Send {unsent.length} report{unsent.length === 1 ? '' : 's'}
-          </button>
-          {blank > 0 && <span class="warning"> {blank} incomplete</span>}
+          <Close dialog="send">Go back</Close>
+          <button class="primary">{send}</button>
         </form>
-      ) : (
-        <p>All reports for this week are sent.</p>
-      )}
-      {emails.map(({ report: r, to, parts }) => (
-        <article class="email">
-          <h2>
-            {r.first_name} {r.last_name}
-          </h2>
-          {r.sent_at ? (
-            <p class="ok">Sent {r.sent_at} UTC</p>
-          ) : (
-            <>
-              {r.send_error && <p class="warning">Send failed: {r.send_error}</p>}
-              {!r.complete && <p class="warning">Missing: {missing(r).join(', ')}</p>}
-              <form method="post" action={`/weeks/${id}/send/${r.student_id}`}>
-                <button>{r.send_error ? 'Retry' : 'Send'} this report only</button>
-              </form>
-            </>
-          )}
-          <dl>
-            <dt>To</dt>
-            <dd>
-              {to.length ? (
-                to.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(', ')
-              ) : (
-                <span class="warning">No parent emails</span>
-              )}
-            </dd>
-            <dt>Subject</dt>
-            <dd>{parts.subject}</dd>
-          </dl>
-          <div class="email-body">
-            <ParentReportBody parts={parts} />
-          </div>
-        </article>
-      ))}
-      {skipped.length > 0 && (
-        <p>Skipped this week: {skipped.map((r) => `${r.first_name} ${r.last_name}`).join(', ')}</p>
-      )}
-    </>,
+      </Dialog>
+    </main>,
   )
 })
 

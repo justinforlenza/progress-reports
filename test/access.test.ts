@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { app } from '../src/index'
 import { AUD, keyPair, TEAM, token } from './helpers'
 
-const first = vi.fn(async () => null)
 const env = {
   ACCESS_TEAM_DOMAIN: TEAM,
   ACCESS_AUD: AUD,
-  DB: { prepare: () => ({ first }) },
+  DB: { prepare: () => ({ all: async () => ({ results: [] }) }) },
 } as unknown as Env
 
 afterEach(() => vi.unstubAllGlobals())
@@ -35,6 +34,6 @@ describe('accessAuth', () => {
       env,
     )
     expect(res.status).toBe(200)
-    expect(await res.text()).toContain('No weekly batch yet.')
+    expect(await res.text()).toContain('No weekly reports yet.')
   })
 })

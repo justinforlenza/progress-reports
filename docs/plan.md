@@ -75,7 +75,7 @@ Server-rendered HTML with plain forms, plus a sprinkle of `fetch` for autosave. 
 | Method     | Path                                  | Purpose                                                              |
 | ---------- | ------------------------------------- | -------------------------------------------------------------------- |
 | GET        | `/`                                   | Dashboard: this week's batch status, link to the form                |
-| GET / POST | `/groups`                             | List and add groups                                                  |
+| GET / POST | `/groups`                             | Add a group (GET redirects to `/students`, where groups are managed) |
 | POST       | `/groups/:id`                         | Rename or deactivate a group                                         |
 | GET / POST | `/students`                           | List students by group; add a student with one or more parent emails |
 | GET / POST | `/students/:id`                       | Edit a student, their group and parent emails                        |

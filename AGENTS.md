@@ -19,7 +19,8 @@ Before you finish, run `vp run check` and `vp test`. Both must pass.
 
 - `src/index.tsx`: the Hono app. Also exports `{ fetch, scheduled }` and the named export `app` for tests.
 - `src/middleware/access.ts`: verifies the Cloudflare Access JWT on every request.
-- `src/renderer.tsx`: shared page shell (`c.render(...)`).
+- `src/renderer.tsx`: shared page shell (`c.render(...)`). Each page renders its own `<main>`.
+- `src/ui.tsx`: shared pop-up (`Dialog`, `Open`, `Close`) and badge components. Pop-ups are native `<dialog>`s, collapsible sections native `<details>`.
 - `migrations/`: D1 schema. Add a new numbered file for each change, and never edit an applied migration.
 - `test/`: tests call `app.request(path, init, env)` with a fake `env`.
 - Config goes in `vite.config.ts` (test, fmt and lint blocks). Don't add a `vitest.config.ts`.

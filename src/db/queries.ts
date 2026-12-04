@@ -6,7 +6,7 @@ export type Student = {
   last_name: string
   active: number
 }
-export type StudentRow = Student & { group_name: string; emails: string | null }
+export type StudentRow = Student & { group_name: string }
 export type Parent = { name: string | null; email: string }
 
 export const latestBatch = (db: D1Database) =>
@@ -32,14 +32,17 @@ export const listStudents = async (db: D1Database) =>
   (
     await db
       .prepare(
-        `SELECT s.*, g.name AS group_name, group_concat(p.email, ', ') AS emails
-         FROM students s
-         JOIN groups g ON g.id = s.group_id
-         LEFT JOIN parents p ON p.student_id = s.id
-         GROUP BY s.id
+        `SELECT s.*, g.name AS group_name FROM students s JOIN groups g ON g.id = s.group_id
          ORDER BY g.name, s.active DESC, s.last_name, s.first_name`,
       )
       .all<StudentRow>()
+  ).results
+
+export const listParents = async (db: D1Database) =>
+  (
+    await db
+      .prepare('SELECT student_id, name, email FROM parents ORDER BY id')
+      .all<Parent & { student_id: number }>()
   ).results
 
 export const getStudent = (db: D1Database, id: number) =>

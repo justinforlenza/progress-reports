@@ -5,12 +5,15 @@ import {
   getParents,
   getStudent,
   listGroups,
+  listParents,
   listStudents,
   updateStudent,
   type Group,
   type Parent,
   type Student,
+  type StudentRow,
 } from '../db/queries'
+import { Close, Dialog, Open } from '../ui'
 import { checkbox, formatParent, idParam, name, parentLines, validate } from '../validate'
 
 export const students = new Hono<{ Bindings: Env }>()
@@ -49,7 +52,7 @@ const bulkForm = z.object({
 
 const GroupSelect = (p: { groups: Group[]; selected?: number }) => (
   <label>
-    Group{' '}
+    Class{' '}
     <select name="group_id" required>
       {p.groups.map((g) => (
         <option value={g.id} selected={g.id === p.selected}>
@@ -60,7 +63,7 @@ const GroupSelect = (p: { groups: Group[]; selected?: number }) => (
   </label>
 )
 
-const StudentFields = (p: { groups: Group[]; student?: Student; parents?: Parent[] }) => (
+const StudentFields = (p: { groups: Group[]; student?: Student; parentLines?: string }) => (
   <>
     <GroupSelect groups={p.groups} selected={p.student?.group_id} />
     <label>
@@ -77,77 +80,202 @@ const StudentFields = (p: { groups: Group[]; student?: Student; parents?: Parent
         required
         placeholder={'Ms. Rivera <rivera@example.com>\nother.parent@example.com'}
       >
-        {p.parents?.map(formatParent).join('\n')}
+        {p.parentLines}
       </textarea>
     </label>
   </>
 )
 
+// The edit form, shared by the pop-up on the list and the student's own page.
+const EditStudent = (p: { groups: Group[]; student: Student; parentLines: string }) => (
+  <form method="post" action={`/students/${p.student.id}`} class="stack">
+    <StudentFields
+      groups={p.groups.filter((g) => g.active || g.id === p.student.group_id)}
+      student={p.student}
+      parentLines={p.parentLines}
+    />
+    <label>
+      <input type="checkbox" name="active" checked={p.student.active === 1} /> Active (uncheck to
+      leave them out of new weeks; past reports are kept)
+    </label>
+    <div class="actions">
+      <a class="button" href={`/history/students/${p.student.id}`}>
+        Report history
+      </a>
+      <button class="primary">Save changes</button>
+    </div>
+  </form>
+)
+
+const StudentItem = (p: { s: StudentRow; parents: Parent[]; showGroup?: boolean }) => {
+  const { s } = p
+  return (
+    <li class={s.active ? undefined : 'inactive'}>
+      <span class="name">
+        {s.last_name}, {s.first_name}
+        {!s.active && ' (inactive)'}
+      </span>
+      {p.showGroup && <span class="muted">{s.group_name}</span>}
+      {p.parents.length ? (
+        <span class="muted grow">{p.parents.map((x) => x.email).join(', ')}</span>
+      ) : (
+        <span class="warning grow">No parent emails. Reports cannot be sent.</span>
+      )}
+      <Open dialog={`s${s.id}`}>Edit</Open>
+    </li>
+  )
+}
+
 students.get('/', async (c) => {
-  const [rows, groups] = await Promise.all([listStudents(c.env.DB), listGroups(c.env.DB)])
+  const [rows, groups, parents] = await Promise.all([
+    listStudents(c.env.DB),
+    listGroups(c.env.DB),
+    listParents(c.env.DB),
+  ])
+  const parentsOf = Map.groupBy(parents, (p) => p.student_id)
+  const of = (s: StudentRow) => parentsOf.get(s.id) ?? []
   const active = groups.filter((g) => g.active)
+  const activeIds = new Set(active.map((g) => g.id))
+  const current = (s: StudentRow) => s.active === 1 && activeIds.has(s.group_id)
+  const byGroup = Map.groupBy(rows.filter(current), (s) => s.group_id)
+  const inactive = rows.filter((s) => !current(s))
+  const inactiveGroups = groups.filter((g) => !g.active)
   return c.render(
-    <>
-      <h1>Students</h1>
-      {rows.length === 0 ? (
-        <p>No students yet.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Group</th>
-              <th>Student</th>
-              <th>Parent emails</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr class={s.active ? undefined : 'inactive'}>
-                <td>{s.group_name}</td>
-                <td>
-                  <a href={`/students/${s.id}`}>
-                    {s.last_name}, {s.first_name}
-                  </a>
-                  {!s.active && ' (inactive)'}
-                </td>
-                <td>{s.emails}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <main>
+      <div class="row-flex">
+        <div class="grow">
+          <h1>Students</h1>
+          <p class="muted">
+            {rows.filter(current).length} active students in {active.length} classes
+          </p>
+        </div>
+        {active.length > 0 && (
+          <>
+            <Open dialog="add-student" class="primary">
+              Add student
+            </Open>
+            <Open dialog="add-many">Add many from a spreadsheet</Open>
+          </>
+        )}
+        <Open dialog="add-group">Add class</Open>
+      </div>
+      {active.length === 0 && <p>No classes yet. Add a class, then add its students.</p>}
+      {active.map((g) => {
+        const list = byGroup.get(g.id) ?? []
+        return (
+          <details class="group" open>
+            <summary>
+              <h2>{g.name}</h2>
+              <span class="muted grow">{list.length} students</span>
+              <Open dialog={`g${g.id}`}>Rename or deactivate</Open>
+            </summary>
+            {list.length === 0 ? (
+              <p class="muted">No students in this class yet.</p>
+            ) : (
+              <ul class="rows">
+                {list.map((s) => (
+                  <StudentItem s={s} parents={of(s)} />
+                ))}
+              </ul>
+            )}
+          </details>
+        )
+      })}
+      {(inactive.length > 0 || inactiveGroups.length > 0) && (
+        <details class="group">
+          <summary>
+            <h2 class="inactive">Inactive</h2>
+            <span class="muted grow">
+              {inactiveGroups.length} classes, {inactive.length} students. Left out of new weeks;
+              past reports are kept.
+            </span>
+          </summary>
+          {inactiveGroups.length > 0 && (
+            <div class="row-flex">
+              {inactiveGroups.map((g) => (
+                <Open dialog={`g${g.id}`}>{g.name}: rename or reactivate</Open>
+              ))}
+            </div>
+          )}
+          {inactive.length > 0 && (
+            <ul class="rows">
+              {inactive.map((s) => (
+                <StudentItem s={s} parents={of(s)} showGroup />
+              ))}
+            </ul>
+          )}
+        </details>
       )}
-      <h2>Add a student</h2>
-      {active.length === 0 ? (
-        <p>
-          <a href="/groups">Add a group</a> first.
-        </p>
-      ) : (
-        <>
-          <form method="post" action="/students" class="stack">
-            <StudentFields groups={active} />
-            <button>Add student</button>
-          </form>
-          <h2>Add many students</h2>
-          <form method="post" action="/students/bulk" class="stack">
-            <GroupSelect groups={active} />
+
+      {rows.map((s) => (
+        <Dialog id={`s${s.id}`} title={`Edit ${s.first_name} ${s.last_name}`}>
+          <EditStudent
+            groups={groups}
+            student={s}
+            parentLines={of(s).map(formatParent).join('\n')}
+          />
+        </Dialog>
+      ))}
+      {groups.map((g) => (
+        <Dialog id={`g${g.id}`} title={`Edit ${g.name}`}>
+          <form method="post" action={`/groups/${g.id}`} class="stack">
             <label>
-              One student per line: first name, last name, then parent emails. Paste straight from a
-              spreadsheet, or separate with commas. No header row. Nothing is saved if any line has
-              a problem.
-              <textarea
-                name="rows"
-                rows={8}
-                required
-                placeholder={
-                  'Ana,Lopez,Ms. Rivera <rivera@example.com>,other.parent@example.com\nBen,Kim,kim@example.com'
-                }
-              ></textarea>
+              Class name <input name="name" value={g.name} required />
             </label>
-            <button>Add students</button>
+            <label>
+              <input type="checkbox" name="active" checked={g.active === 1} /> Active (uncheck to
+              leave this class out of new weeks; past reports are kept)
+            </label>
+            <div class="actions">
+              <Close dialog={`g${g.id}`}>Cancel</Close>
+              <button class="primary">Save changes</button>
+            </div>
           </form>
-        </>
-      )}
-    </>,
+        </Dialog>
+      ))}
+      <Dialog id="add-group" title="Add a class">
+        <form method="post" action="/groups" class="stack">
+          <label>
+            Class name <input name="name" required placeholder="Period 3" />
+          </label>
+          <div class="actions">
+            <Close dialog="add-group">Cancel</Close>
+            <button class="primary">Add class</button>
+          </div>
+        </form>
+      </Dialog>
+      <Dialog id="add-student" title="Add a student">
+        <form method="post" action="/students" class="stack">
+          <StudentFields groups={active} />
+          <div class="actions">
+            <Close dialog="add-student">Cancel</Close>
+            <button class="primary">Add student</button>
+          </div>
+        </form>
+      </Dialog>
+      <Dialog id="add-many" title="Add many students">
+        <form method="post" action="/students/bulk" class="stack">
+          <GroupSelect groups={active} />
+          <label>
+            One student per line: first name, last name, then parent emails. Paste straight from a
+            spreadsheet, or separate with commas. No header row. Nothing is saved if any line has a
+            problem.
+            <textarea
+              name="rows"
+              rows={8}
+              required
+              placeholder={
+                'Ana,Lopez,Ms. Rivera <rivera@example.com>,other.parent@example.com\nBen,Kim,kim@example.com'
+              }
+            ></textarea>
+          </label>
+          <div class="actions">
+            <Close dialog="add-many">Cancel</Close>
+            <button class="primary">Add students</button>
+          </div>
+        </form>
+      </Dialog>
+    </main>,
   )
 })
 
@@ -174,27 +302,21 @@ students.get('/:id', validate('param', idParam), async (c) => {
   ])
   if (!student) return c.notFound()
   return c.render(
-    <>
-      <h1>
-        {student.first_name} {student.last_name}
-      </h1>
-      <form method="post" action={`/students/${id}`} class="stack">
-        <StudentFields
-          groups={groups.filter((g) => g.active || g.id === student.group_id)}
-          student={student}
-          parents={parents}
-        />
-        <label>
-          <input type="checkbox" name="active" checked={student.active === 1} /> Active (uncheck to
-          leave them out of new weeks; past reports are kept)
-        </label>
-        <button>Save</button>
-      </form>
+    <main>
       <p>
-        <a href={`/history/students/${id}`}>Report history</a> ·{' '}
         <a href="/students">Back to students</a>
       </p>
-    </>,
+      <section class="card">
+        <h1>
+          {student.first_name} {student.last_name}
+        </h1>
+        <EditStudent
+          groups={groups}
+          student={student}
+          parentLines={parents.map(formatParent).join('\n')}
+        />
+      </section>
+    </main>,
   )
 })
 
