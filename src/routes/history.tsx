@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { getStudent, listBatches, studentHistory } from '../db/queries'
 import { attendance, weekLabel } from '../email/templates'
+import { BatchBadge } from '../ui'
 import { idParam, validate } from '../validate'
 
 export const history = new Hono<{ Bindings: Env }>()
@@ -8,7 +9,7 @@ export const history = new Hono<{ Bindings: Env }>()
 history.get('/', async (c) => {
   const batches = await listBatches(c.env.DB)
   return c.render(
-    <>
+    <main>
       <h1>History</h1>
       {batches.length === 0 ? (
         <p>No weeks yet.</p>
@@ -27,9 +28,11 @@ history.get('/', async (c) => {
             {batches.map((b) => (
               <tr>
                 <td>
-                  <a href={`/weeks/${b.id}`}>{b.week_of}</a>
+                  <a href={`/weeks/${b.id}`}>{weekLabel(b.week_of)}</a>
                 </td>
-                <td>{b.status}</td>
+                <td>
+                  <BatchBadge status={b.status} />
+                </td>
                 <td>
                   {b.sent} of {b.total - b.skipped}
                 </td>
@@ -46,7 +49,7 @@ history.get('/', async (c) => {
         For one student's reports across weeks, open them from the{' '}
         <a href="/students">students page</a>.
       </p>
-    </>,
+    </main>,
   )
 })
 
@@ -58,7 +61,7 @@ history.get('/students/:id', validate('param', idParam), async (c) => {
   ])
   if (!student) return c.notFound()
   return c.render(
-    <>
+    <main>
       <h1>
         {student.first_name} {student.last_name}: report history
       </h1>
@@ -101,6 +104,6 @@ history.get('/students/:id', validate('param', idParam), async (c) => {
       <p>
         <a href={`/students/${id}`}>Edit student</a>
       </p>
-    </>,
+    </main>,
   )
 })

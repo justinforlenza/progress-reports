@@ -1,7 +1,16 @@
 import { jsxRenderer } from 'hono/jsx-renderer'
 import { Link, ViteClient } from 'vite-ssr-components/hono'
 
-export const renderer = jsxRenderer(({ children }) => {
+// [href, label, path prefix that marks the link as the current page]
+const links = [
+  ['/', 'Dashboard', '/'],
+  ['/weeks/latest', 'This week', '/weeks'],
+  ['/students', 'Students', '/students'],
+  ['/history', 'History', '/history'],
+]
+
+export const renderer = jsxRenderer(({ children }, c) => {
+  const { path } = c.req
   return (
     <html lang="en">
       <head>
@@ -12,11 +21,26 @@ export const renderer = jsxRenderer(({ children }) => {
         <Link href="/src/style.css" rel="stylesheet" />
       </head>
       <body>
-        <nav>
-          <a href="/">Dashboard</a> <a href="/groups">Groups</a> <a href="/students">Students</a>{' '}
-          <a href="/history">History</a>
-        </nav>
-        <main>{children}</main>
+        <header>
+          <div class="bar">
+            <a class="brand" href="/">
+              Progress Reports
+            </a>
+            <nav>
+              {links.map(([href, label, prefix]) => (
+                <a
+                  href={href}
+                  aria-current={
+                    (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? 'page' : undefined
+                  }
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </div>
+        </header>
+        {children}
       </body>
     </html>
   )

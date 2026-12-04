@@ -14,7 +14,7 @@ const rows = (sql: string) => t.rows(sql)
 describe('groups', () => {
   it('adds, renames and deactivates a group', async () => {
     expect((await post('/groups', { name: ' Period 3 ' })).status).toBe(303)
-    expect(await (await get('/groups')).text()).toContain('value="Period 3"')
+    expect(await (await get('/students')).text()).toContain('value="Period 3"')
 
     expect((await post('/groups/1', { name: 'Period 4' })).status).toBe(303)
     expect(rows('SELECT name, active FROM groups')).toEqual([{ name: 'Period 4', active: 0 }])

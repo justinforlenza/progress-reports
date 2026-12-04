@@ -88,6 +88,10 @@ describe('weekly form', () => {
     expect((await t.patch('/api/weeks/99/groups/1/note', { note: 'x' })).status).toBe(404)
   })
 
+  it('sends "This week" in the nav to the newest week', async () => {
+    expect((await t.get('/weeks/latest')).headers.get('location')).toBe('/weeks/1')
+  })
+
   it('404s on an unknown week', async () => {
     expect((await t.get('/weeks/99')).status).toBe(404)
   })

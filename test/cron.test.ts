@@ -73,7 +73,7 @@ describe('history', () => {
 
   it('lists past weeks with sent counts', async () => {
     const page = await (await t.get('/history')).text()
-    expect(page).toContain('2026-11-30')
+    expect(page).toContain('Nov 30')
     expect(page).toContain('1 of 1')
   })
 
