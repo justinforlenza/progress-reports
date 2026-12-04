@@ -79,7 +79,7 @@ describe('history', () => {
 
   it("shows one student's reports across weeks", async () => {
     const page = await (await t.get('/history/students/1')).text()
-    expect(page).toContain('4 of 5 days present')
+    expect(page).toContain('Present 4 of 5 days')
     expect(page).toContain('B+')
     expect(page).toContain('Sent 2026-12-04 UTC')
     expect(await (await t.get('/history/students/2')).text()).toContain('Skipped')

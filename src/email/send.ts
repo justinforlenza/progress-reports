@@ -35,7 +35,8 @@ export async function loadEmails(env: Env, batch: Batch) {
 
 type Email = Awaited<ReturnType<typeof loadEmails>>[number]
 
-// One message per student, addressed only to that student's parents. Never cc/bcc.
+// One message per student, addressed only to that student's parents. The teacher gets a bcc copy
+// as proof it went out; never cc/bcc anyone else.
 // Sent rows are skipped, so running this twice sends nothing the second time.
 // shortcut: marks sent after the send call, so a crash in between could send twice on retry;
 // add a claim step if that ever happens.
@@ -48,6 +49,7 @@ export async function sendOne(env: Env, batchId: number, e: Email) {
       from: { name: env.TEACHER_NAME, email: env.FROM_EMAIL },
       replyTo: env.TEACHER_EMAIL,
       to: e.to.map((p) => (p.name ? { name: p.name, email: p.email } : p.email)),
+      bcc: env.TEACHER_EMAIL,
       subject: e.parts.subject,
       html: await parentReportHtml(e.parts),
       text: parentReportText(e.parts),

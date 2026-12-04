@@ -14,16 +14,28 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const joinAnd = (xs: string[]) =>
   xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')}, and ${xs.at(-1)}`
 
+// "Present all 5 days, late twice", "Present 4 of 5 days", "Absent all 5 days"
 export const attendance = (r: Pick<ReportRow, 'days_present' | 'days_absent' | 'days_late'>) => {
-  const parts = []
   // Late days are entered separately from on-time days but still count as present.
   const { days_absent: a, days_late: l } = r
   const p = r.days_present === null && !l ? null : (r.days_present ?? 0) + (l ?? 0)
-  if (p !== null && a !== null) parts.push(`${p} of ${plural(p + a, 'day')} present`)
-  else if (p !== null) parts.push(`${plural(p, 'day')} present`)
-  else if (a !== null) parts.push(`${plural(a, 'day')} absent`)
-  if (l) parts.push(`${l} late`)
-  return parts.join(', ') || null
+  const total = (p ?? 0) + (a ?? 0)
+  const all = (word: string) => (total === 1 ? `${word} 1 day` : `${word} all ${total} days`)
+  const days =
+    p !== null && a !== null
+      ? a === 0
+        ? all('Present')
+        : p === 0
+          ? all('Absent')
+          : `Present ${p} of ${plural(total, 'day')}`
+      : p !== null
+        ? `Present ${plural(p, 'day')}`
+        : a !== null
+          ? `Absent ${plural(a, 'day')}`
+          : null
+  if (!days || total === 0) return null
+  const late = !l ? '' : l === 1 ? ', late once' : l === 2 ? ', late twice' : `, late ${l} times`
+  return days + late
 }
 
 // The class note is a small Markdown subset: **bold**, _italic_ and "- " bullet lines. Everything

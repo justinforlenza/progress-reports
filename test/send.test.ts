@@ -15,19 +15,20 @@ const report = {
 
 describe('parent report template', () => {
   it('describes attendance and leaves out what is blank', () => {
-    expect(attendance(report)).toBe('5 of 6 days present, 1 late')
-    // The case that was reported: 3 on time + 2 late is all 5 days.
-    expect(attendance({ days_present: 3, days_absent: 0, days_late: 2 })).toBe(
-      '5 of 5 days present, 2 late',
-    )
-    expect(attendance({ days_present: null, days_absent: null, days_late: 2 })).toBe(
-      '2 days present, 2 late',
-    )
-    expect(attendance({ days_present: 1, days_absent: 0, days_late: 0 })).toBe('1 of 1 day present')
-    expect(attendance({ days_present: null, days_absent: 2, days_late: null })).toBe(
-      '2 days absent',
-    )
-    expect(attendance({ days_present: null, days_absent: null, days_late: null })).toBeNull()
+    const att = (
+      days_present: number | null,
+      days_absent: number | null,
+      days_late: number | null,
+    ) => attendance({ days_present, days_absent, days_late })
+    expect(attendance(report)).toBe('Present 5 of 6 days, late once')
+    expect(att(3, 0, 2)).toBe('Present all 5 days, late twice')
+    expect(att(0, 5, 0)).toBe('Absent all 5 days')
+    expect(att(1, 0, 0)).toBe('Present 1 day')
+    expect(att(2, 1, 3)).toBe('Present 5 of 6 days, late 3 times')
+    expect(att(null, 2, null)).toBe('Absent 2 days')
+    expect(att(null, null, 2)).toBe('Present 2 days, late twice')
+    expect(att(0, 0, 0)).toBeNull()
+    expect(att(null, null, null)).toBeNull()
   })
 
   it('renders the class note subset and escapes everything else', () => {
@@ -56,7 +57,7 @@ describe('parent report template', () => {
         'Dear Parent One and Parent Two,',
         "Here is Ann's progress report for this week.",
         'This week in class: Fractions.',
-        'Attendance: 5 of 6 days present, 1 late',
+        'Attendance: Present 5 of 6 days, late once',
         'Notes: Great week.',
         'Reply to this email with any questions.',
         'Test Teacher',
@@ -121,10 +122,10 @@ describe('sending', () => {
     expect(ann).toMatchObject({
       from: { name: 'Test Teacher', email: 'reports@example.com' },
       replyTo: 'teacher@example.com',
+      bcc: 'teacher@example.com',
       subject: 'Weekly progress report for Ann — week of Nov 30',
     })
     expect(ann).not.toHaveProperty('cc')
-    expect(ann).not.toHaveProperty('bcc')
     expect(ann.html).toMatch(/^<!DOCTYPE html><html lang="en"><body>.*Dear Parent A1,/)
     expect(ann.text).toContain('Current grade: A')
 
