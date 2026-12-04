@@ -16,7 +16,9 @@ const joinAnd = (xs: string[]) =>
 
 export const attendance = (r: Pick<ReportRow, 'days_present' | 'days_absent' | 'days_late'>) => {
   const parts = []
-  const { days_present: p, days_absent: a, days_late: l } = r
+  // Late days are entered separately from on-time days but still count as present.
+  const { days_absent: a, days_late: l } = r
+  const p = r.days_present === null && !l ? null : (r.days_present ?? 0) + (l ?? 0)
   if (p !== null && a !== null) parts.push(`${p} of ${plural(p + a, 'day')} present`)
   else if (p !== null) parts.push(`${plural(p, 'day')} present`)
   else if (a !== null) parts.push(`${plural(a, 'day')} absent`)

@@ -15,7 +15,14 @@ const report = {
 
 describe('parent report template', () => {
   it('describes attendance and leaves out what is blank', () => {
-    expect(attendance(report)).toBe('4 of 5 days present, 1 late')
+    expect(attendance(report)).toBe('5 of 6 days present, 1 late')
+    // The case that was reported: 3 on time + 2 late is all 5 days.
+    expect(attendance({ days_present: 3, days_absent: 0, days_late: 2 })).toBe(
+      '5 of 5 days present, 2 late',
+    )
+    expect(attendance({ days_present: null, days_absent: null, days_late: 2 })).toBe(
+      '2 days present, 2 late',
+    )
     expect(attendance({ days_present: 1, days_absent: 0, days_late: 0 })).toBe('1 of 1 day present')
     expect(attendance({ days_present: null, days_absent: 2, days_late: null })).toBe(
       '2 days absent',
@@ -49,7 +56,7 @@ describe('parent report template', () => {
         'Dear Parent One and Parent Two,',
         "Here is Ann's progress report for this week.",
         'This week in class: Fractions.',
-        'Attendance: 4 of 5 days present, 1 late',
+        'Attendance: 5 of 6 days present, 1 late',
         'Notes: Great week.',
         'Reply to this email with any questions.',
         'Test Teacher',
