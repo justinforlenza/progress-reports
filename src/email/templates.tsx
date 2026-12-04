@@ -24,6 +24,28 @@ export const attendance = (r: Pick<ReportRow, 'days_present' | 'days_absent' | '
   return parts.join(', ') || null
 }
 
+// The class note is a small Markdown subset: **bold**, _italic_ and "- " bullet lines. Everything
+// is escaped before those few tags are added, so the result is safe to inject as HTML.
+const escape = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
+const inline = (s: string) =>
+  escape(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/_(.+?)_/g, '<em>$1</em>')
+
+export const richText = (md: string) => {
+  let out = ''
+  let list = false
+  md.split('\n').forEach((line, i) => {
+    const li = line.startsWith('- ')
+    if (li && !list) out += '<ul style="margin: 0.25em 0">'
+    if (!li && list) out += '</ul>'
+    else if (!li && i > 0) out += '<br>'
+    out += li ? `<li>${inline(line.slice(2))}</li>` : inline(line)
+    list = li
+  })
+  return list ? out + '</ul>' : out
+}
+
 export type ReportEmail = {
   report: ReportRow
   parents: Parent[]
@@ -36,8 +58,9 @@ export type ReportEmail = {
 // Empty fields are left out rather than shown blank.
 export const parentReport = ({ report: r, parents, note, weekOf, teacherName }: ReportEmail) => {
   const names = [...new Set(parents.flatMap((p) => (p.name ? [p.name] : [])))]
-  const fields: [string, string | null][] = [
-    ['This week in class', note],
+  // The third element marks a field written in the richText subset.
+  const fields: [string, string | null, boolean?][] = [
+    ['This week in class', note, true],
     ['Attendance', attendance(r)],
     ['Current grade', r.grade],
     ['Notes', r.anecdotal],
@@ -46,7 +69,7 @@ export const parentReport = ({ report: r, parents, note, weekOf, teacherName }: 
     subject: `Weekly progress report for ${r.first_name} — week of ${weekLabel(weekOf)}`,
     greeting: `Dear ${names.length ? joinAnd(names) : 'Parent or Guardian'},`,
     intro: `Here is ${r.first_name}'s progress report for this week.`,
-    fields: fields.filter((f): f is [string, string] => !!f[1]),
+    fields: fields.filter((f): f is [string, string, boolean?] => !!f[1]),
     outro: 'Reply to this email with any questions.',
     signature: teacherName,
   }
@@ -58,11 +81,17 @@ export const ParentReportBody = ({ parts }: { parts: Parts }) => (
   <div style="font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #222">
     <p>{parts.greeting}</p>
     <p>{parts.intro}</p>
-    {parts.fields.map(([label, value]) => (
-      <p style="white-space: pre-line">
-        <strong>{label}:</strong> {value}
-      </p>
-    ))}
+    {parts.fields.map(([label, value, rich]) =>
+      rich ? (
+        <div style="margin: 1em 0">
+          <strong>{label}:</strong> <span dangerouslySetInnerHTML={{ __html: richText(value) }} />
+        </div>
+      ) : (
+        <p style="white-space: pre-line">
+          <strong>{label}:</strong> {value}
+        </p>
+      ),
+    )}
     <p>{parts.outro}</p>
     <p>{parts.signature}</p>
   </div>

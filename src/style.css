@@ -364,3 +364,24 @@ td {
   background: #fafbfc;
   max-width: 40rem;
 }
+
+/* Rich text editor for the weekly class note */
+.editor [contenteditable] {
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b8c0cb;
+  border-radius: 8px;
+  background: #fff;
+}
+.editor .toolbar {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.4rem 0;
+}
+.editor .toolbar button {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.6rem;
+}
+.editor ul {
+  margin: 0.25em 0;
+}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { ReportRow } from '../src/db/queries'
-import { attendance, parentReport, parentReportText } from '../src/email/templates'
+import { attendance, parentReport, parentReportText, richText } from '../src/email/templates'
 import { setup } from './helpers'
 
 const report = {
@@ -21,6 +21,14 @@ describe('parent report template', () => {
       '2 days absent',
     )
     expect(attendance({ days_present: null, days_absent: null, days_late: null })).toBeNull()
+  })
+
+  it('renders the class note subset and escapes everything else', () => {
+    expect(richText('**Fractions** and _ratios_\n- one\n- <b>two</b>\nDone')).toBe(
+      '<strong>Fractions</strong> and <em>ratios</em><ul style="margin: 0.25em 0"><li>one</li>' +
+        '<li>&#60;b&#62;two&#60;/b&#62;</li></ul>Done',
+    )
+    expect(richText('a\nb')).toBe('a<br>b')
   })
 
   it('renders the email and omits empty fields', () => {

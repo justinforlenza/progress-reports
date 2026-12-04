@@ -9,7 +9,7 @@ import {
   type ReportRow,
 } from '../db/queries'
 import { loadEmails, sendBatch } from '../email/send'
-import { ParentReportBody, weekLabel } from '../email/templates'
+import { ParentReportBody, richText, weekLabel } from '../email/templates'
 import { Close, Dialog, Open } from '../ui'
 import { formatParent, idParam, validate } from '../validate'
 
@@ -69,6 +69,54 @@ document.addEventListener('change', (e) => {
     }
   })
 })
+`
+
+// Rich text editor for the class note. The editable div is turned back into the Markdown subset
+// that richText() renders (**bold**, _italic_, "- " bullets) and saved through autosave on blur.
+const editor = `
+const toMd = (node) => {
+  let out = ''
+  const nl = () => { if (out && !out.endsWith('\\n')) out += '\\n' }
+  for (const n of node.childNodes) {
+    if (n.nodeType === Node.TEXT_NODE) { out += n.textContent.replace(/\\n/g, ' '); continue }
+    const inner = toMd(n)
+    switch (n.nodeName) {
+      case 'B': case 'STRONG': out += inner.trim() ? '**' + inner + '**' : inner; break
+      case 'I': case 'EM': out += inner.trim() ? '_' + inner + '_' : inner; break
+      case 'BR': out += '\\n'; break
+      case 'LI': nl(); out += '- ' + inner.replace(/\\n+/g, ' ').trim() + '\\n'; break
+      case 'UL': case 'OL': case 'DIV': case 'P': nl(); out += inner; nl(); break
+      default: out += inner
+    }
+  }
+  return out
+}
+for (const ed of document.querySelectorAll('.editor')) {
+  const box = ed.querySelector('[contenteditable]')
+  const field = ed.querySelector('input')
+  box.addEventListener('keydown', (e) => {
+    // Plain line breaks outside lists, so lines don't become nested divs.
+    if (e.key === 'Enter' && !e.shiftKey && !getSelection().anchorNode?.parentElement?.closest('li')) {
+      e.preventDefault()
+      document.execCommand('insertLineBreak')
+    }
+  })
+  box.addEventListener('paste', (e) => {
+    e.preventDefault()
+    document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
+  })
+  box.addEventListener('blur', () => {
+    const md = toMd(box).replace(/\\n{3,}/g, '\\n\\n').trim()
+    if (md === field.value) return
+    field.value = md
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  for (const b of ed.querySelectorAll('[data-cmd]'))
+    b.addEventListener('mousedown', (e) => {
+      e.preventDefault() // keep the selection in the box
+      document.execCommand(b.dataset.cmd)
+    })
+}
 `
 
 const ReportBadge = ({ r }: { r: ReportRow }) =>
@@ -166,12 +214,35 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
               </span>
             </summary>
             <form class="group-note" data-autosave={`/api/weeks/${id}/groups/${groupId}/note`}>
-              <label>
-                This week in class (goes in every {rows[0].group_name} email)
-                <textarea name="note" rows={2} maxlength={2000}>
-                  {noteFor.get(groupId) ?? ''}
-                </textarea>
-              </label>
+              <div class="editor">
+                <span id={`note-${groupId}`}>
+                  This week in class (goes in every {rows[0].group_name} email)
+                </span>
+                <div class="toolbar" role="toolbar" aria-label="Formatting">
+                  <button type="button" data-cmd="bold" aria-label="Bold" title="Bold (Ctrl+B)">
+                    <b>B</b>
+                  </button>
+                  <button
+                    type="button"
+                    data-cmd="italic"
+                    aria-label="Italic"
+                    title="Italic (Ctrl+I)"
+                  >
+                    <i>I</i>
+                  </button>
+                  <button type="button" data-cmd="insertUnorderedList" aria-label="Bulleted list">
+                    • List
+                  </button>
+                </div>
+                <div
+                  contenteditable
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-labelledby={`note-${groupId}`}
+                  dangerouslySetInnerHTML={{ __html: richText(noteFor.get(groupId) ?? '') }}
+                />
+                <input type="hidden" name="note" value={noteFor.get(groupId) ?? ''} />
+              </div>
               <span class="saved" role="status"></span>
             </form>
             <div class="rows">
@@ -182,7 +253,7 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
           </details>
         ))}
       </main>
-      <script dangerouslySetInnerHTML={{ __html: autosave }} />
+      <script dangerouslySetInnerHTML={{ __html: autosave + editor }} />
     </>,
   )
 })
