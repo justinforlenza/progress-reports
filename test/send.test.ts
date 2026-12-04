@@ -103,7 +103,7 @@ describe('preview', () => {
     const page = await (await t.get('/weeks/1/preview')).text()
     expect(page).toContain('Weekly progress report for Ann — week of Nov 30')
     expect(page).toContain('Parent A1 &lt;a1@example.com&gt;, a2@example.com')
-    expect(page).toContain('Missing: days present, grade, note')
+    expect(page).toContain('Nothing filled in')
     expect(page).toContain('No parent emails')
     expect(page).toContain('Send 3 reports')
     expect(page).toContain('Skipped this week: Dan D')

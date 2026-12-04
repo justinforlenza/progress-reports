@@ -54,7 +54,9 @@ document.addEventListener('change', (e) => {
       counter.textContent = p.complete + ' of ' + p.total + ' complete'
       bar.value = p.complete
       const f = form.elements
-      const filled = f.days_present.value && f.grade.value.trim() && f.anecdotal.value.trim()
+      const filled = ['days_present', 'days_absent', 'days_late', 'grade', 'anecdotal'].some(
+        (n) => f[n].value.trim(),
+      )
       const badge = row.querySelector('.badge')
       badge.textContent = f.skip.checked ? 'Skipped' : filled ? 'Complete' : 'Incomplete'
       badge.className = 'badge' + (f.skip.checked ? '' : filled ? ' ok' : ' warn')
@@ -258,13 +260,6 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
   )
 })
 
-const missing = (r: ReportRow) =>
-  [
-    r.days_present === null && 'days present',
-    r.grade === null && 'grade',
-    r.anecdotal === null && 'note',
-  ].filter(Boolean)
-
 weeks.get('/:id/preview', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
   const batch = await getBatch(c.env.DB, id)
@@ -318,9 +313,7 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
                   <span class="name">
                     {r.first_name} {r.last_name}
                   </span>
-                  <span class="muted grow">
-                    {!r.sent_at && !r.complete && `Missing: ${missing(r).join(', ')}`}
-                  </span>
+                  <span class="muted grow">{!r.sent_at && !r.complete && 'Nothing filled in'}</span>
                   {r.sent_at ? (
                     <span class="badge ok">Sent</span>
                   ) : r.send_error ? (

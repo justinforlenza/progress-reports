@@ -116,9 +116,9 @@ export type ReportInput = Pick<
 
 // Monday on or before the given YYYY-MM-DD date.
 const MONDAY = "date(?, '-6 days', 'weekday 1')"
-// Skipped rows count as done: there is nothing left to fill in.
+// A row is done once any of attendance, grade or note is filled in, or it is skipped.
 const COMPLETE =
-  'skip = 1 OR (days_present IS NOT NULL AND grade IS NOT NULL AND anecdotal IS NOT NULL)'
+  'skip = 1 OR coalesce(days_present, days_absent, days_late, grade, anecdotal) IS NOT NULL'
 
 // Idempotent: re-running for the same week only adds students who became active since.
 export const createBatch = async (db: D1Database, date: string) => {

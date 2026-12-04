@@ -62,6 +62,18 @@ describe('weekly form', () => {
     expect(page).toContain('Good week.')
   })
 
+  it('counts a row with any one field filled in as complete', async () => {
+    const blank = { ...row, days_present: '', days_absent: '', grade: '', anecdotal: '' }
+    expect(await (await t.patch('/api/weeks/1/reports/2', blank)).json()).toEqual({
+      complete: 0,
+      total: 2,
+    })
+    for (const filled of [{ days_late: '1' }, { grade: 'A' }, { anecdotal: 'Hi' }]) {
+      const res = await t.patch('/api/weeks/1/reports/2', { ...blank, ...filled })
+      expect(await res.json()).toEqual({ complete: 1, total: 2 })
+    }
+  })
+
   it('counts a skipped row as complete', async () => {
     const blank = { ...row, days_present: '', grade: '', anecdotal: '' }
     const res = await t.patch('/api/weeks/1/reports/2', { ...blank, skip: 'on' })
