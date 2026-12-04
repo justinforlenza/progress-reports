@@ -6,14 +6,14 @@ Weekly student progress reports for one teacher. Hono on Cloudflare Workers, wit
 
 The toolchain is Vite+ (`vp`), installed as a project dependency. Run it through the npm scripts or `npm exec -- vp …`. Don't use `npx vp` (it fails).
 
-- `npm run dev`: dev server (`vp dev` with `@cloudflare/vite-plugin`)
-- `npm run check`: format, lint and type-check. Run `npm exec -- vp check --fix` to auto-format.
-- `npm test`: `vp test` (Vitest). Import test APIs from `vite-plus/test`, not `vitest`.
-- `npm run build` / `npm run deploy`
-- `npm run db:migrate:local`: apply `migrations/` to the local D1
-- `npm run cf-typegen`: regenerate `worker-configuration.d.ts` after any `wrangler.jsonc` change. Never hand-edit that file.
+- `vp dev`: dev server
+- `vp check`: format, lint and type-check.
+- `vp test`: `vp test` (Vitest). Import test APIs from `vite-plus/test`, not `vitest`.
+- `vpr build` / `vpr deploy`
+- `vpr db:migrate:local`: apply `migrations/` to the local D1
+- `vpr cf-typegen`: regenerate `worker-configuration.d.ts` after any `wrangler.jsonc` change. Never hand-edit that file.
 
-Before you finish, run `npm run check` and `npm test`. Both must pass.
+Before you finish, run `vp run check` and `vp test`. Both must pass.
 
 ## Layout
 

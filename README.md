@@ -9,18 +9,18 @@ The build plan lives in [this doc](https://claude.ai/artifact/RRkuGqsDA1dsSAmufv
 Requires Node `^22.18 || ^24.11 || >=26`.
 
 ```sh
-npm install
+vp install
 cp .dev.vars.example .dev.vars   # ACCESS_AUD for local dev
-npm run db:migrate:local         # create the D1 tables locally
-npm run cf-typegen               # regenerate worker-configuration.d.ts after changing wrangler.jsonc
+vpr db:migrate:local         # create the D1 tables locally
+vpr cf-typegen               # regenerate worker-configuration.d.ts after changing wrangler.jsonc
 ```
 
 ## Develop
 
 ```sh
-npm run dev      # vp dev
-npm run check    # vp check: format, lint, type-check
-npm test         # vp test
+vp dev      # vp dev
+vp check    # vp check: format, lint, type-check
+vp test         # vp test
 ```
 
 Every route sits behind Cloudflare Access in production. `npm run dev` skips the Access check (it keys off Vite's `development` mode, which the production build strips out), so local pages open without a login.
