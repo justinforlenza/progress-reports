@@ -57,17 +57,22 @@ type StudentInput = Omit<Student, 'id' | 'active'> & { parents: Parent[] }
 
 // One batch = one transaction, so a student never ends up without their parents.
 // The parent rows find the new student with max(id): safe inside the transaction.
-export const createStudent = (db: D1Database, s: StudentInput) =>
-  db.batch([
-    db
-      .prepare('INSERT INTO students (group_id, first_name, last_name) VALUES (?, ?, ?)')
-      .bind(s.group_id, s.first_name, s.last_name),
-    ...s.parents.map((p) =>
+// One transaction, so a bulk upload saves every student or none.
+export const createStudents = (db: D1Database, list: StudentInput[]) =>
+  db.batch(
+    list.flatMap((s) => [
       db
-        .prepare('INSERT INTO parents (student_id, name, email) SELECT max(id), ?, ? FROM students')
-        .bind(p.name, p.email),
-    ),
-  ])
+        .prepare('INSERT INTO students (group_id, first_name, last_name) VALUES (?, ?, ?)')
+        .bind(s.group_id, s.first_name, s.last_name),
+      ...s.parents.map((p) =>
+        db
+          .prepare(
+            'INSERT INTO parents (student_id, name, email) SELECT max(id), ?, ? FROM students',
+          )
+          .bind(p.name, p.email),
+      ),
+    ]),
+  )
 
 export const updateStudent = (db: D1Database, id: number, s: StudentInput & { active: number }) =>
   db.batch([
