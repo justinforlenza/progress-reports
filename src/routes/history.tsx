@@ -45,7 +45,7 @@ history.get('/', async (c) => {
                   {b.sent} of {b.total - b.skipped} sent
                   {b.skipped > 0 && `, ${b.skipped} skipped`}
                 </span>
-                <BatchBadge status={b.status} />
+                <BatchBadge status={b.status} queued={b.queued} />
                 <a class="button" href={`/weeks/${b.id}/preview`}>
                   Emails
                 </a>

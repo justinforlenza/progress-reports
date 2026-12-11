@@ -9,7 +9,14 @@ const links = [
   ['/history', 'History', '/history'],
 ]
 
-export const renderer = jsxRenderer(({ children }, c) => {
+// A page can pass { nav } to mark a different link as current (an old week belongs to History).
+declare module 'hono' {
+  interface ContextRenderer {
+    (content: string | Promise<string>, props?: { nav?: string }): Response | Promise<Response>
+  }
+}
+
+export const renderer = jsxRenderer(({ children, nav }, c) => {
   const { path } = c.req
   return (
     <html lang="en">
@@ -31,7 +38,9 @@ export const renderer = jsxRenderer(({ children }, c) => {
                 <a
                   href={href}
                   aria-current={
-                    (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? 'page' : undefined
+                    (nav ? nav === href : prefix === '/' ? path === '/' : path.startsWith(prefix))
+                      ? 'page'
+                      : undefined
                   }
                 >
                   {label}

@@ -104,7 +104,26 @@ describe('weekly form', () => {
     expect((await t.get('/weeks/latest')).headers.get('location')).toBe('/weeks/1')
   })
 
+  it('marks an older week as History in the nav', async () => {
+    await t.post('/weeks', { date: '2026-12-10' })
+    const current = 'aria-current="page">'
+    expect(await (await t.get('/weeks/1')).text()).toContain(`${current}History`)
+    expect(await (await t.get('/weeks/1/preview')).text()).toContain(`${current}History`)
+    expect(await (await t.get('/weeks/2')).text()).toContain(`${current}This week`)
+  })
+
   it('404s on an unknown week', async () => {
     expect((await t.get('/weeks/99')).status).toBe(404)
+  })
+})
+
+describe('dashboard', () => {
+  it('links to sending progress while a week is queued', async () => {
+    await t.post('/weeks', { date: '2026-12-03' })
+    expect(await (await t.get('/')).text()).not.toContain('See sending progress')
+    t.db.sqlite.exec("UPDATE reports SET queued_at = datetime('now')")
+    const html = await (await t.get('/')).text()
+    expect(html).toContain('href="/weeks/1/preview">See sending progress')
+    expect(html).toContain('Sending')
   })
 })

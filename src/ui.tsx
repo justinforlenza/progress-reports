@@ -21,9 +21,10 @@ export const Dialog = (p: { id: string; title: string; children: Child }) => (
   </dialog>
 )
 
-export const BatchBadge = ({ status }: { status: string }) =>
+// queued > 0 means the SendReports workflow is still working through the week.
+export const BatchBadge = ({ status, queued }: { status: string; queued: number }) =>
   status === 'sent' ? (
     <span class="badge ok">Sent</span>
   ) : (
-    <span class="badge warn">{status === 'sending' ? 'Sending' : 'Not sent yet'}</span>
+    <span class="badge warn">{queued > 0 ? 'Sending' : 'Not sent yet'}</span>
   )

@@ -292,11 +292,11 @@ export const listBatches = async (db: D1Database) =>
     await db
       .prepare(
         `SELECT b.*, count(r.student_id) AS total, count(r.sent_at) AS sent,
-           coalesce(sum(r.skip), 0) AS skipped
+           count(r.queued_at) AS queued, coalesce(sum(r.skip), 0) AS skipped
          FROM batches b LEFT JOIN reports r ON r.batch_id = b.id
          GROUP BY b.id ORDER BY b.week_of DESC`,
       )
-      .all<Batch & { total: number; sent: number; skipped: number }>()
+      .all<Batch & { total: number; sent: number; queued: number; skipped: number }>()
   ).results
 
 export const studentHistory = async (db: D1Database, studentId: number) =>

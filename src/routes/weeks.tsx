@@ -177,10 +177,11 @@ const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
 
 weeks.get('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
-  const [batch, reports, notes] = await Promise.all([
+  const [batch, reports, notes, latest] = await Promise.all([
     getBatch(c.env.DB, id),
     listReports(c.env.DB, id),
     listGroupNotes(c.env.DB, id),
+    latestBatch(c.env.DB),
   ])
   if (!batch) return c.notFound()
   const byGroup = Map.groupBy(reports, (r) => r.group_id)
@@ -259,12 +260,13 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
       </main>
       <script dangerouslySetInnerHTML={{ __html: autosave + editor }} />
     </>,
+    { nav: latest?.id === id ? undefined : '/history' },
   )
 })
 
 weeks.get('/:id/preview', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
-  const batch = await getBatch(c.env.DB, id)
+  const [batch, latest] = await Promise.all([getBatch(c.env.DB, id), latestBatch(c.env.DB)])
   if (!batch) return c.notFound()
   const emails = (await loadEmails(c.env, batch)).filter((e) => !e.report.skip)
   const skipped = (await listReports(c.env.DB, id)).filter((r) => r.skip)
@@ -403,6 +405,7 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
         </form>
       </Dialog>
     </main>,
+    { nav: latest?.id === id ? undefined : '/history' },
   )
 })
 

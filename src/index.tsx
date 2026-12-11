@@ -26,21 +26,32 @@ app.get('/', async (c) => {
         <section class="card">
           <div class="row-flex">
             <h2>Week of {weekLabel(batch.week_of)}</h2>
-            <BatchBadge status={batch.status} />
+            <BatchBadge status={batch.status} queued={batch.queued} />
           </div>
           <p class="muted">
             {progress.complete} of {progress.total} reports complete, {batch.sent} sent,{' '}
             {batch.skipped} skipped
           </p>
           <progress value={progress.complete} max={progress.total || 1} />
-          <div class="row-flex">
-            <a class="button primary" href={`/weeks/${batch.id}`}>
-              {batch.status === 'sent' ? 'Open the form' : 'Continue filling in'}
-            </a>
-            <a class="button" href={`/weeks/${batch.id}/preview`}>
-              Preview and send
-            </a>
-          </div>
+          {batch.queued > 0 ? (
+            <div class="row-flex">
+              <a class="button primary" href={`/weeks/${batch.id}/preview`}>
+                See sending progress
+              </a>
+              <a class="button" href={`/weeks/${batch.id}`}>
+                Open the form
+              </a>
+            </div>
+          ) : (
+            <div class="row-flex">
+              <a class="button primary" href={`/weeks/${batch.id}`}>
+                {batch.status === 'sent' ? 'Open the form' : 'Continue filling in'}
+              </a>
+              <a class="button" href={`/weeks/${batch.id}/preview`}>
+                Preview and send
+              </a>
+            </div>
+          )}
         </section>
       ) : (
         <p>No weekly reports yet. Start the first week below.</p>
@@ -58,7 +69,7 @@ app.get('/', async (c) => {
                   <span class="muted">
                     {b.sent} of {b.total - b.skipped} sent
                   </span>
-                  <BatchBadge status={b.status} />
+                  <BatchBadge status={b.status} queued={b.queued} />
                 </li>
               ))}
             </ul>
