@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { ReportRow } from '../src/db/queries'
 import { sendNext } from '../src/email/send'
 import { SendReports } from '../src/workflow'
-import { attendance, parentReport, parentReportText, richText } from '../src/email/templates'
+import {
+  attendance,
+  parentReport,
+  parentReportSms,
+  parentReportText,
+  richText,
+} from '../src/email/templates'
 import { setup } from './helpers'
 
 const report = {
@@ -31,6 +37,21 @@ describe('parent report template', () => {
     expect(att(null, null, 2)).toBe('Present 2 days, late twice')
     expect(att(0, 0, 0)).toBeNull()
     expect(att(null, null, null)).toBeNull()
+  })
+
+  it('fits the text message in one SMS', () => {
+    const sms = (r: Partial<ReportRow>) =>
+      parentReportSms({
+        report: { ...report, ...r },
+        weekOf: '2026-11-30',
+        teacherName: 'Test Teacher',
+      })
+    expect(sms({ first_name: 'Martín' })).toBe(
+      'Weekly progress report for Martin, week of Nov 30: Present 5 of 6 days, late once. Grade: B+. - Test Teacher',
+    )
+    expect(sms({ days_present: null, days_absent: null, days_late: null, grade: null })).toBe(
+      'Weekly progress report for Ann, week of Nov 30: No attendance or grade entered. - Test Teacher',
+    )
   })
 
   it('renders the class note subset and escapes everything else', () => {
@@ -110,7 +131,7 @@ describe('preview', () => {
     expect(page).toContain('Weekly progress report for Ann — week of Nov 30')
     expect(page).toContain('Parent A1 &lt;a1@example.com&gt;, a2@example.com')
     expect(page).toContain('Nothing filled in')
-    expect(page).toContain('No parent emails')
+    expect(page).toContain('No parent email or phone')
     expect(page).toContain('Send 3 reports')
     expect(page).toContain('Skipped this week: Dan D')
     expect(t.email.send).not.toHaveBeenCalled()
@@ -195,7 +216,7 @@ describe('sending', () => {
     ).toEqual([
       { student_id: 1, sent: 1, send_error: null },
       { student_id: 2, sent: 1, send_error: null },
-      { student_id: 3, sent: 0, send_error: 'No parent emails for this student' },
+      { student_id: 3, sent: 0, send_error: 'No parent email or phone for this student' },
       { student_id: 4, sent: 0, send_error: null },
     ])
     expect(t.rows('SELECT status FROM batches')).toEqual([{ status: 'draft' }])
@@ -230,6 +251,58 @@ describe('sending', () => {
     expect(await (await t.get('/weeks/1/preview')).text()).toContain(
       'All reports for this week are sent.',
     )
+  })
+
+  it('texts each phone, and a retry sends only what failed', async () => {
+    t.db.sqlite.exec(`
+      UPDATE parents SET phone = '5552340000' WHERE email = 'a1@example.com';
+      INSERT INTO parents (student_id, phone) VALUES (1, '5552340001'), (3, '5552340002');
+    `)
+    expect(await (await t.get('/weeks/1/preview')).text()).toContain('555-234-0000, 555-234-0001')
+    t.email.send.mockResolvedValueOnce({ messageId: 'email' })
+    t.email.send.mockRejectedValueOnce(new Error('rejected'))
+    await t.post('/weeks/1/send/1', {})
+    const text = {
+      from: 'reports@example.com',
+      to: 'sms@voip.ms',
+      text: 'Weekly progress report for Ann, week of Nov 30: Present all 5 days. Grade: A. - Test Teacher',
+    }
+    expect(t.email.send.mock.calls.slice(1)).toEqual([
+      [{ ...text, subject: '5552340000.Az09' }],
+      [{ ...text, subject: '5552340001.Az09' }],
+    ])
+    expect(t.rows('SELECT sent_at, send_error FROM reports WHERE student_id = 1')).toEqual([
+      { sent_at: null, send_error: 'Text to 555-234-0000: rejected' },
+    ])
+    // Part of it went out, so the report can no longer be edited.
+    const row = { days_present: '1', days_absent: '', days_late: '', grade: '', anecdotal: '' }
+    expect((await t.patch('/api/weeks/1/reports/1', row)).status).toBe(404)
+
+    await t.post('/weeks/1/send/1', {})
+    expect(t.email.send).toHaveBeenCalledTimes(4)
+    expect(t.email.send.mock.lastCall).toEqual([{ ...text, subject: '5552340000.Az09' }])
+
+    // A phone-only family can be sent a report.
+    await t.post('/weeks/1/send/3', {})
+    expect(t.email.send).toHaveBeenCalledTimes(5)
+    expect(
+      t.rows('SELECT student_id FROM reports WHERE sent_at IS NOT NULL AND send_error IS NULL'),
+    ).toEqual([{ student_id: 1 }, { student_id: 3 }])
+  })
+
+  it('warns when a text is cut off, only for families with a phone', async () => {
+    t.db.sqlite.exec("UPDATE students SET first_name = printf('%.100c', 'x') WHERE id IN (1, 2)")
+    t.db.sqlite.exec("UPDATE parents SET phone = '5552340000' WHERE student_id = 1")
+    const row = { days_present: '5', days_absent: '0', days_late: '2', anecdotal: '' }
+    const save = async (id: number) =>
+      (await t.patch(`/api/weeks/1/reports/${id}`, { ...row, grade: 'y'.repeat(50) })).json()
+    expect(await save(1)).toMatchObject({ smsCut: true })
+    expect(await save(2)).toMatchObject({ smsCut: false })
+    const form = await (await t.get('/weeks/1')).text()
+    expect(form.match(/sms-cut" role="status">/g)).toHaveLength(1)
+    expect(await (await t.get('/weeks/1/preview')).text()).toContain('1 with a text over 160')
+    await t.post('/weeks/1/send/1', {})
+    expect((t.email.send.mock.lastCall![0] as { text: string }).text).toHaveLength(160)
   })
 
   it('404s on an unknown week', async () => {

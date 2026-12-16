@@ -7,7 +7,7 @@ export type Student = {
   active: number
 }
 export type StudentRow = Student & { group_name: string }
-export type Parent = { name: string | null; email: string }
+export type Parent = { name: string | null; email: string | null; phone: string | null }
 
 export const latestBatch = (db: D1Database) =>
   db
@@ -41,7 +41,7 @@ export const listStudents = async (db: D1Database) =>
 export const listParents = async (db: D1Database) =>
   (
     await db
-      .prepare('SELECT student_id, name, email FROM parents ORDER BY id')
+      .prepare('SELECT student_id, name, email, phone FROM parents ORDER BY id')
       .all<Parent & { student_id: number }>()
   ).results
 
@@ -51,7 +51,7 @@ export const getStudent = (db: D1Database, id: number) =>
 export const getParents = async (db: D1Database, studentId: number) =>
   (
     await db
-      .prepare('SELECT name, email FROM parents WHERE student_id = ? ORDER BY id')
+      .prepare('SELECT name, email, phone FROM parents WHERE student_id = ? ORDER BY id')
       .bind(studentId)
       .all<Parent>()
   ).results
@@ -70,9 +70,9 @@ export const createStudents = (db: D1Database, list: StudentInput[]) =>
       ...s.parents.map((p) =>
         db
           .prepare(
-            'INSERT INTO parents (student_id, name, email) SELECT max(id), ?, ? FROM students',
+            'INSERT INTO parents (student_id, name, email, phone) SELECT max(id), ?, ?, ? FROM students',
           )
-          .bind(p.name, p.email),
+          .bind(p.name, p.email, p.phone),
       ),
     ]),
   )
@@ -87,8 +87,8 @@ export const updateStudent = (db: D1Database, id: number, s: StudentInput & { ac
     db.prepare('DELETE FROM parents WHERE student_id = ?').bind(id),
     ...s.parents.map((p) =>
       db
-        .prepare('INSERT INTO parents (student_id, name, email) VALUES (?, ?, ?)')
-        .bind(id, p.name, p.email),
+        .prepare('INSERT INTO parents (student_id, name, email, phone) VALUES (?, ?, ?, ?)')
+        .bind(id, p.name, p.email, p.phone),
     ),
   ])
 
@@ -109,6 +109,7 @@ export type ReportRow = {
   send_error: string | null
   queued_at: string | null
   complete: number
+  locked: number
 }
 export type ReportInput = Pick<
   ReportRow,
@@ -120,6 +121,10 @@ const MONDAY = "date(?, '-6 days', 'weekday 1')"
 // A row is done once any of attendance, grade or note is filled in, or it is skipped.
 const COMPLETE =
   'skip = 1 OR coalesce(days_present, days_absent, days_late, grade, anecdotal) IS NOT NULL'
+
+// A report can't change once any of it (the email or a text) has gone out.
+const LOCKED = `reports.sent_at IS NOT NULL OR EXISTS (SELECT 1 FROM deliveries d
+  WHERE d.batch_id = reports.batch_id AND d.student_id = reports.student_id)`
 
 // Idempotent: re-running for the same week only adds students who became active since.
 export const createBatch = async (db: D1Database, date: string) => {
@@ -148,12 +153,12 @@ export const listReports = async (db: D1Database, batchId: number) =>
   (
     await db
       .prepare(
-        `SELECT r.*, s.first_name, s.last_name, s.group_id, g.name AS group_name,
-           (${COMPLETE}) AS complete
-         FROM reports r
-         JOIN students s ON s.id = r.student_id
+        `SELECT reports.*, s.first_name, s.last_name, s.group_id, g.name AS group_name,
+           (${COMPLETE}) AS complete, (${LOCKED}) AS locked
+         FROM reports
+         JOIN students s ON s.id = reports.student_id
          JOIN groups g ON g.id = s.group_id
-         WHERE r.batch_id = ?
+         WHERE reports.batch_id = ?
          ORDER BY g.name, s.last_name, s.first_name`,
       )
       .bind(batchId)
@@ -181,7 +186,7 @@ export const saveReport = async (
       .prepare(
         `UPDATE reports SET days_present = ?, days_absent = ?, days_late = ?, grade = ?,
            anecdotal = ?, skip = ?
-         WHERE batch_id = ? AND student_id = ? AND sent_at IS NULL`,
+         WHERE batch_id = ? AND student_id = ? AND NOT (${LOCKED})`,
       )
       .bind(
         r.days_present,
@@ -227,13 +232,32 @@ export const listBatchParents = async (db: D1Database, batchId: number) =>
   (
     await db
       .prepare(
-        `SELECT p.student_id, p.name, p.email FROM parents p
+        `SELECT p.student_id, p.name, p.email, p.phone FROM parents p
          JOIN reports r ON r.student_id = p.student_id
          WHERE r.batch_id = ? ORDER BY p.id`,
       )
       .bind(batchId)
       .all<Parent & { student_id: number }>()
   ).results
+
+export const listDelivered = async (db: D1Database, batchId: number, studentId: number) =>
+  (
+    await db
+      .prepare('SELECT recipient FROM deliveries WHERE batch_id = ? AND student_id = ?')
+      .bind(batchId, studentId)
+      .all<{ recipient: string }>()
+  ).results.map((d) => d.recipient)
+
+export const markDelivered = (
+  db: D1Database,
+  batchId: number,
+  studentId: number,
+  recipient: string,
+) =>
+  db
+    .prepare('INSERT OR IGNORE INTO deliveries (batch_id, student_id, recipient) VALUES (?, ?, ?)')
+    .bind(batchId, studentId, recipient)
+    .run()
 
 export const markSent = (db: D1Database, batchId: number, studentId: number) =>
   db
@@ -308,7 +332,10 @@ export const studentHistory = async (db: D1Database, studentId: number) =>
       )
       .bind(studentId)
       .all<
-        Omit<ReportRow, 'first_name' | 'last_name' | 'group_id' | 'group_name' | 'complete'> & {
+        Omit<
+          ReportRow,
+          'first_name' | 'last_name' | 'group_id' | 'group_name' | 'complete' | 'locked'
+        > & {
           batch_id: number
           week_of: string
         }

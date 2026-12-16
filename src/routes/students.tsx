@@ -73,12 +73,12 @@ const StudentFields = (p: { groups: Group[]; student?: Student; parentLines?: st
       Last name <input name="last_name" required value={p.student?.last_name} />
     </label>
     <label>
-      Parent emails, one per line (name optional)
+      Parents, one per line: email, phone number or both (name optional). Phones get a short text.
       <textarea
         name="parents"
         rows={3}
         required
-        placeholder={'Ms. Rivera <rivera@example.com>\nother.parent@example.com'}
+        placeholder={'Ms. Rivera <rivera@example.com> 555-234-0000\nother.parent@example.com'}
       >
         {p.parentLines}
       </textarea>
@@ -102,6 +102,9 @@ const EditStudent = (p: { groups: Group[]; student: Student; parentLines: string
       <a class="button" href={`/history/students/${p.student.id}`}>
         Report history
       </a>
+      <a class="button" href={`/message?student=${p.student.id}`}>
+        Send a message
+      </a>
       <button class="primary">Save changes</button>
     </div>
   </form>
@@ -117,9 +120,11 @@ const StudentItem = (p: { s: StudentRow; parents: Parent[]; showGroup?: boolean 
       </span>
       {p.showGroup && <span class="muted">{s.group_name}</span>}
       {p.parents.length ? (
-        <span class="muted grow">{p.parents.map((x) => x.email).join(', ')}</span>
+        <span class="muted grow">
+          {p.parents.map((x) => formatParent({ ...x, name: null })).join(', ')}
+        </span>
       ) : (
-        <span class="warning grow">No parent emails. Reports cannot be sent.</span>
+        <span class="warning grow">No parent email or phone. Reports cannot be sent.</span>
       )}
       <Open dialog={`s${s.id}`}>Edit</Open>
     </li>
@@ -257,9 +262,9 @@ students.get('/', async (c) => {
         <form method="post" action="/students/bulk" class="stack">
           <GroupSelect groups={active} />
           <label>
-            One student per line: first name, last name, then parent emails. Paste straight from a
-            spreadsheet, or separate with commas. No header row. Nothing is saved if any line has a
-            problem.
+            One student per line: first name, last name, then parent emails or phone numbers. Paste
+            straight from a spreadsheet, or separate with commas. No header row. Nothing is saved if
+            any line has a problem.
             <textarea
               name="rows"
               rows={8}

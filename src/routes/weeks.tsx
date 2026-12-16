@@ -11,9 +11,9 @@ import {
   type ReportRow,
 } from '../db/queries'
 import { loadEmails, sendBatch } from '../email/send'
-import { ParentReportBody, richText, weekLabel } from '../email/templates'
+import { ParentReportBody, richText, SMS_MAX, weekLabel } from '../email/templates'
 import { Close, Dialog, Open } from '../ui'
-import { formatParent, idParam, validate } from '../validate'
+import { formatParent, formatPhone, idParam, validate } from '../validate'
 
 export const weeks = new Hono<{ Bindings: Env }>()
 
@@ -55,6 +55,7 @@ document.addEventListener('change', (e) => {
       if (!row) return
       counter.textContent = p.complete + ' of ' + p.total + ' complete'
       bar.value = p.complete
+      row.querySelector('.sms-cut').hidden = !p.smsCut
       const f = form.elements
       const filled = ['days_present', 'days_absent', 'days_late', 'grade', 'anecdotal'].some(
         (n) => f[n].value.trim(),
@@ -135,7 +136,7 @@ const ReportBadge = ({ r }: { r: ReportRow }) =>
   )
 
 // Rows that still need work start open; finished ones start collapsed.
-const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
+const ReportForm = ({ batchId, r, smsCut }: { batchId: number; r: ReportRow; smsCut: boolean }) => (
   <details class="row" data-complete={r.complete} open={!r.complete && !r.sent_at}>
     <summary>
       <span class="name grow">
@@ -144,7 +145,7 @@ const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
       <ReportBadge r={r} />
     </summary>
     <form class="report" data-autosave={`/api/weeks/${batchId}/reports/${r.student_id}`}>
-      <fieldset disabled={!!r.sent_at}>
+      <fieldset disabled={!!r.locked}>
         <label>
           Days present
           <input type="number" name="days_present" min="0" max="7" value={r.days_present ?? ''} />
@@ -170,6 +171,10 @@ const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
           <input type="checkbox" name="skip" checked={r.skip === 1} /> Skip this student this week
         </label>
         <span class="saved" role="status"></span>
+        <p class="warning wide sms-cut" role="status" hidden={!smsCut}>
+          The text to parents is over {SMS_MAX} characters, so the end will be cut off. Shorten the
+          grade.
+        </p>
       </fieldset>
     </form>
   </details>
@@ -177,13 +182,15 @@ const ReportForm = ({ batchId, r }: { batchId: number; r: ReportRow }) => (
 
 weeks.get('/:id', validate('param', idParam), async (c) => {
   const { id } = c.req.valid('param')
-  const [batch, reports, notes, latest] = await Promise.all([
+  const [batch, notes, latest] = await Promise.all([
     getBatch(c.env.DB, id),
-    listReports(c.env.DB, id),
     listGroupNotes(c.env.DB, id),
     latestBatch(c.env.DB),
   ])
   if (!batch) return c.notFound()
+  const emails = await loadEmails(c.env, batch)
+  const reports = emails.map((e) => e.report)
+  const smsCut = new Set(emails.filter((e) => e.smsCut).map((e) => e.report.student_id))
   const byGroup = Map.groupBy(reports, (r) => r.group_id)
   const noteFor = new Map(notes.map((n) => [n.group_id, n.note]))
   const complete = reports.filter((r) => r.complete).length
@@ -252,7 +259,7 @@ weeks.get('/:id', validate('param', idParam), async (c) => {
             </form>
             <div class="rows">
               {rows.map((r) => (
-                <ReportForm batchId={id} r={r} />
+                <ReportForm batchId={id} r={r} smsCut={smsCut.has(r.student_id)} />
               ))}
             </div>
           </details>
@@ -273,7 +280,8 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
   const queued = emails.filter((e) => !e.report.sent_at && e.report.queued_at)
   const unsent = emails.filter((e) => !e.report.sent_at && !e.report.queued_at)
   const blank = unsent.filter((e) => !e.report.complete).length
-  const noParents = unsent.filter((e) => e.to.length === 0).length
+  const cut = unsent.filter((e) => e.smsCut).length
+  const noParents = unsent.filter((e) => !e.to.length && !e.phones.length).length
   const send = `Send ${unsent.length} report${unsent.length === 1 ? '' : 's'}`
   return c.render(
     <main>
@@ -320,12 +328,15 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
         <details class="group" open>
           <summary>
             <h2 class="grow">{group[0].report.group_name}</h2>
-            <span class="muted">{group.length} emails</span>
+            <span class="muted">{group.length} reports</span>
           </summary>
           <div class="rows">
-            {group.map(({ report: r, to, parts }) => (
+            {group.map(({ report: r, to, phones, parts, sms, smsCut }) => (
               // Failed sends and students nobody can be emailed about start open.
-              <details class="email" open={!r.sent_at && (!!r.send_error || to.length === 0)}>
+              <details
+                class="email"
+                open={!r.sent_at && (!!r.send_error || !(to.length || phones.length))}
+              >
                 <summary>
                   <span class="name">
                     {r.first_name} {r.last_name}
@@ -337,7 +348,7 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
                     <span class="badge">Queued</span>
                   ) : r.send_error ? (
                     <span class="badge bad">Send failed</span>
-                  ) : to.length === 0 ? (
+                  ) : !(to.length || phones.length) ? (
                     <span class="badge bad">Cannot send</span>
                   ) : r.complete ? (
                     <span class="badge ok">Ready</span>
@@ -351,22 +362,42 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
                   r.send_error && <p class="warning">Send failed: {r.send_error}</p>
                 )}
                 <dl>
-                  <dt>To</dt>
-                  <dd>
-                    {to.length ? (
-                      to.map(formatParent).join(', ')
-                    ) : (
-                      <span class="warning">
-                        No parent emails. <a href={`/students/${r.student_id}`}>Add one</a>
-                      </span>
-                    )}
-                  </dd>
-                  <dt>Subject</dt>
-                  <dd>{parts.subject}</dd>
+                  {phones.length > 0 && (
+                    <>
+                      <dt>Text to</dt>
+                      <dd>{phones.map(formatPhone).join(', ')}</dd>
+                      <dt>Text</dt>
+                      <dd>
+                        {sms}
+                        {smsCut && (
+                          <p class="warning">
+                            Over {SMS_MAX} characters, so the end was cut off. Shorten the grade.
+                          </p>
+                        )}
+                      </dd>
+                    </>
+                  )}
+                  {to.length > 0 && (
+                    <>
+                      <dt>Email to</dt>
+                      <dd>{to.map((p) => formatParent({ ...p, phone: null })).join(', ')}</dd>
+                      <dt>Subject</dt>
+                      <dd>{parts.subject}</dd>
+                    </>
+                  )}
                 </dl>
-                <div class="email-body">
-                  <ParentReportBody parts={parts} />
-                </div>
+                {to.length > 0 ? (
+                  <div class="email-body">
+                    <ParentReportBody parts={parts} />
+                  </div>
+                ) : (
+                  <p class={phones.length ? 'muted' : 'warning'}>
+                    {phones.length
+                      ? 'No parent email, so this family gets only the text, without any notes. '
+                      : 'No parent email or phone. '}
+                    <a href={`/students/${r.student_id}`}>Add one</a>
+                  </p>
+                )}
                 {!r.sent_at && (
                   <form method="post" action={`/weeks/${id}/send/${r.student_id}`}>
                     <button>{r.send_error ? 'Retry' : 'Send'} this report only</button>
@@ -386,13 +417,21 @@ weeks.get('/:id/preview', validate('param', idParam), async (c) => {
         <ul>
           <li>{unsent.length - blank} complete</li>
           {blank > 0 && <li>{blank} incomplete: sent with the empty lines left out</li>}
-          {noParents > 0 && <li>{noParents} with no parent email: these will not go out</li>}
-          {skipped.length > 0 && <li>{skipped.length} skipped: no email</li>}
+          {cut > 0 && (
+            <li class="warning">
+              {cut} with a text over {SMS_MAX} characters: the end will be cut off
+            </li>
+          )}
+          {noParents > 0 && (
+            <li>{noParents} with no parent email or phone: these will not go out</li>
+          )}
+          {skipped.length > 0 && <li>{skipped.length} skipped: nothing sent</li>}
         </ul>
         <p class="muted">
-          Each family gets one email about their own child. They go out in the background, one a
-          minute (about {unsent.length} min), so you can close this page. You can stop before the
-          last one goes, but emails already sent cannot be unsent.
+          Each family gets one email about their own child, and a short text to each phone number
+          listed. Reports go out in the background, one a minute (about {unsent.length} min), so you
+          can close this page. You can stop before the last one goes, but reports already sent
+          cannot be unsent.
         </p>
         <form
           method="post"

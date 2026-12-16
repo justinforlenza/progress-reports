@@ -10,7 +10,7 @@ Requires Node `^22.18 || ^24.11 || >=26`.
 
 ```sh
 vp install
-cp .dev.vars.example .dev.vars   # ACCESS_AUD for local dev
+cp .dev.vars.example .dev.vars   # secrets for local dev
 vpr db:migrate:local         # create the D1 tables locally
 vpr cf-typegen               # regenerate worker-configuration.d.ts after changing wrangler.jsonc
 ```
@@ -40,4 +40,9 @@ Local emails aren't delivered: the dev server log shows each message, with links
 2. Set the real domain, sender and vars in `wrangler.jsonc`.
 3. `npx wrangler d1 migrations apply progress-reports --remote`
 4. `npx wrangler secret put ACCESS_AUD` (the Access application's audience tag)
-5. `npm run deploy`
+5. `npx wrangler secret put VOIPMS_SECURITY_CODE` (see Text messages)
+6. `npm run deploy`
+
+## Text messages
+
+Parents with a phone number get a one-SMS summary (attendance and grade) through voip.ms Email to SMS. On the voip.ms number, turn on SMS and Email to SMS, set the allowed email account to `FROM_EMAIL`, and enable the Security Code. voip.ms reports delivery problems on its side only: the app knows the request was emailed, not that the text arrived.

@@ -1,5 +1,5 @@
 import { html } from 'hono/html'
-import type { Parent, ReportRow } from '../db/queries'
+import type { ReportRow } from '../db/queries'
 
 export const weekLabel = (weekOf: string) =>
   new Date(`${weekOf}T00:00:00Z`).toLocaleDateString('en-US', {
@@ -62,7 +62,7 @@ export const richText = (md: string) => {
 
 export type ReportEmail = {
   report: ReportRow
-  parents: Parent[]
+  parents: { name: string | null; email: string }[]
   note: string | null
   weekOf: string
   teacherName: string
@@ -90,6 +90,25 @@ export const parentReport = ({ report: r, parents, note, weekOf, teacherName }: 
 }
 
 type Parts = ReturnType<typeof parentReport>
+
+// One SMS.
+export const SMS_MAX = 160
+
+// For texts: most accented letters would cut the SMS limit from 160 characters to 70.
+export const stripAccents = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '')
+
+// The text message: attendance and grade only. Usually well under SMS_MAX, but a long grade
+// can push it over; loadEmails cuts it and flags that.
+export const parentReportSms = ({
+  report: r,
+  weekOf,
+  teacherName,
+}: Pick<ReportEmail, 'report' | 'weekOf' | 'teacherName'>) => {
+  const facts = [attendance(r), r.grade && `Grade: ${r.grade}`].filter(Boolean).join('. ')
+  return stripAccents(
+    `Weekly progress report for ${r.first_name}, week of ${weekLabel(weekOf)}: ${facts || 'No attendance or grade entered'}. - ${teacherName}`,
+  )
+}
 
 export const ParentReportBody = ({ parts }: { parts: Parts }) => (
   <div style="font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #222">

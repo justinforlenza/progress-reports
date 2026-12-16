@@ -7,6 +7,7 @@ const links = [
   ['/weeks/latest', 'This week', '/weeks'],
   ['/students', 'Students', '/students'],
   ['/history', 'History', '/history'],
+  ['/message', 'Message', '/message'],
 ]
 
 // A page can pass { nav } to mark a different link as current (an old week belongs to History).

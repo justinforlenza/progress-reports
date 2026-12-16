@@ -50,7 +50,7 @@ describe('weekly form', () => {
   it('autosaves a row, returns progress and survives a reload', async () => {
     const res = await t.patch('/api/weeks/1/reports/1', row)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ complete: 1, total: 2 })
+    expect(await res.json()).toEqual({ complete: 1, total: 2, smsCut: false })
     expect(
       t.rows('SELECT days_present, days_late, grade, skip FROM reports WHERE student_id = 1'),
     ).toEqual([{ days_present: 4, days_late: null, grade: 'B+', skip: 0 }])
@@ -66,18 +66,19 @@ describe('weekly form', () => {
     const blank = { ...row, days_present: '', days_absent: '', grade: '', anecdotal: '' }
     expect(await (await t.patch('/api/weeks/1/reports/2', blank)).json()).toEqual({
       complete: 0,
+      smsCut: false,
       total: 2,
     })
     for (const filled of [{ days_late: '1' }, { grade: 'A' }, { anecdotal: 'Hi' }]) {
       const res = await t.patch('/api/weeks/1/reports/2', { ...blank, ...filled })
-      expect(await res.json()).toEqual({ complete: 1, total: 2 })
+      expect(await res.json()).toEqual({ complete: 1, total: 2, smsCut: false })
     }
   })
 
   it('counts a skipped row as complete', async () => {
     const blank = { ...row, days_present: '', grade: '', anecdotal: '' }
     const res = await t.patch('/api/weeks/1/reports/2', { ...blank, skip: 'on' })
-    expect(await res.json()).toEqual({ complete: 1, total: 2 })
+    expect(await res.json()).toEqual({ complete: 1, total: 2, smsCut: false })
   })
 
   it('rejects bad values, unknown students and sent rows', async () => {

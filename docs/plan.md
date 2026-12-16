@@ -8,6 +8,7 @@ Exported 2026-12-03 from the [build plan doc](https://claude.ai/artifact/RRkuGqs
 > - `src/renderer.tsx` (Hono `jsxRenderer`) is the shared page shell instead of `src/views/Layout.tsx`.
 > - There is no `src/env.ts`. `wrangler types` generates the global `Env` in `worker-configuration.d.ts`.
 > - The `send_email` binding sets `allowed_sender_addresses`.
+> - Parents can have a phone number as well as, or instead of, an email. Send also texts them a short summary through voip.ms Email to SMS.
 
 ## Overview
 
@@ -72,21 +73,24 @@ Six D1 tables. A report row is unique per batch and student, which is what makes
 
 Server-rendered HTML with plain forms, plus a sprinkle of `fetch` for autosave. Every route sits behind the Access middleware.
 
-| Method     | Path                                  | Purpose                                                              |
-| ---------- | ------------------------------------- | -------------------------------------------------------------------- |
-| GET        | `/`                                   | Dashboard: this week's batch status, link to the form                |
-| GET / POST | `/groups`                             | Add a group (GET redirects to `/students`, where groups are managed) |
-| POST       | `/groups/:id`                         | Rename or deactivate a group                                         |
-| GET / POST | `/students`                           | List students by group; add a student with one or more parent emails |
-| GET / POST | `/students/:id`                       | Edit a student, their group and parent emails                        |
-| GET        | `/weeks/:id`                          | The weekly form: students listed by group, one row each              |
-| PATCH      | `/api/weeks/:id/reports/:studentId`   | Autosave one student's row (JSON)                                    |
-| PATCH      | `/api/weeks/:id/groups/:groupId/note` | Autosave a group's weekly note                                       |
-| GET        | `/weeks/:id/preview`                  | Rendered parent emails for every student, flagged if incomplete      |
-| POST       | `/weeks/:id/send`                     | Send all unsent, non-skipped reports                                 |
-| POST       | `/weeks/:id/send/:studentId`          | Resend or retry one student                                          |
-| GET        | `/history`                            | Past batches; drill into any student's reports                       |
-| POST       | `/weeks`                              | Manually create a batch for a week (backup if cron misses)           |
+| Method     | Path                                  | Purpose                                                                                       |
+| ---------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| GET        | `/`                                   | Dashboard: this week's batch status, link to the form                                         |
+| GET / POST | `/groups`                             | Add a group (GET redirects to `/students`, where groups are managed)                          |
+| POST       | `/groups/:id`                         | Rename or deactivate a group                                                                  |
+| GET / POST | `/students`                           | List students by group; add a student with one or more parent emails                          |
+| GET / POST | `/students/:id`                       | Edit a student, their group and parent emails                                                 |
+| GET        | `/weeks/:id`                          | The weekly form: students listed by group, one row each                                       |
+| PATCH      | `/api/weeks/:id/reports/:studentId`   | Autosave one student's row (JSON)                                                             |
+| PATCH      | `/api/weeks/:id/groups/:groupId/note` | Autosave a group's weekly note                                                                |
+| GET        | `/weeks/:id/preview`                  | Rendered parent emails for every student, flagged if incomplete                               |
+| POST       | `/weeks/:id/send`                     | Send all unsent, non-skipped reports                                                          |
+| POST       | `/weeks/:id/send/:studentId`          | Resend or retry one student                                                                   |
+| GET        | `/history`                            | Past batches; drill into any student's reports                                                |
+| GET / POST | `/message`                            | Write a one-off email or text (`?student=` fills in the parents); POST shows the confirmation |
+| POST       | `/message/send`                       | Send the confirmed one-off message                                                            |
+| POST       | `/message/edit`                       | Back to the form with the message kept                                                        |
+| POST       | `/weeks`                              | Manually create a batch for a week (backup if cron misses)                                    |
 
 **Weekly form behavior**
 

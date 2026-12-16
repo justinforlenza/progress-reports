@@ -31,5 +31,5 @@
     "APP_URL": "https://reports.mrforlenza.us",
     "ACCESS_TEAM_DOMAIN": "https://the-realmspace.cloudflareaccess.com",
   },
-  // secret: ACCESS_AUD (wrangler secret put ACCESS_AUD; locally in .dev.vars)
+  // secrets: ACCESS_AUD, VOIPMS_SECURITY_CODE (wrangler secret put <name>; locally in .dev.vars)
 }

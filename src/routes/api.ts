@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { batchProgress, saveGroupNote, saveReport } from '../db/queries'
+import { batchProgress, getBatch, saveGroupNote, saveReport } from '../db/queries'
+import { loadEmails } from '../email/send'
 import { checkbox, count, text, validate } from '../validate'
 
 // Autosave endpoints for the weekly form (JSON in, JSON out).
@@ -26,7 +27,13 @@ api.patch(
     const { id, studentId } = c.req.valid('param')
     if (!(await saveReport(c.env.DB, id, studentId, c.req.valid('json'))))
       return c.text('No unsent report for this student this week', 404)
-    return c.json(await batchProgress(c.env.DB, id))
+    const batch = (await getBatch(c.env.DB, id))! // it has the report just saved
+    const [progress, emails] = await Promise.all([
+      batchProgress(c.env.DB, id),
+      loadEmails(c.env, batch),
+    ])
+    const smsCut = emails.some((e) => e.report.student_id === studentId && e.smsCut)
+    return c.json({ ...progress, smsCut })
   },
 )
 

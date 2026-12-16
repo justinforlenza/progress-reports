@@ -50,6 +50,26 @@ describe('students', () => {
     expect(list).toContain('one@example.com, two@example.com')
   })
 
+  it('takes phone numbers with or without an email, and shows them back unchanged', async () => {
+    const form = { group_id: '1', first_name: 'Test', last_name: 'Student' }
+    const lines = 'P One <one@example.com> 555-234-0000\nP Two <555-234-0001>\n555-234-0002'
+    const typed = 'P One <one@example.com> (555) 234-0000\nP Two <+1 555.234.0001>\n15552340002'
+    expect((await post('/students', { ...form, parents: typed })).status).toBe(303)
+    const saved = [
+      { name: 'P One', email: 'one@example.com', phone: '5552340000' },
+      { name: 'P Two', email: null, phone: '5552340001' },
+      { name: null, email: null, phone: '5552340002' },
+    ]
+    expect(rows('SELECT name, email, phone FROM parents')).toEqual(saved)
+    expect(await (await get('/students/1')).text()).toContain(
+      lines.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+    )
+    await post('/students/1', { ...form, parents: lines })
+    expect(rows('SELECT name, email, phone FROM parents')).toEqual(saved)
+    for (const parents of ['555-1234', 'P One <>', 'a@example.com b@example.com'])
+      expect((await post('/students', { ...form, parents })).status).toBe(400)
+  })
+
   it('rejects a bad email without saving anything', async () => {
     const res = await post('/students', {
       group_id: '1',

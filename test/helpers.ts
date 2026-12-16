@@ -81,6 +81,7 @@ export async function setup() {
     FROM_EMAIL: 'reports@example.com',
     TEACHER_EMAIL: 'teacher@example.com',
     TEACHER_NAME: 'Test Teacher',
+    VOIPMS_SECURITY_CODE: 'Az09',
     APP_URL: 'https://reports.example.com',
   } as unknown as Env
   const auth = await token(await keyPair(), AUD)

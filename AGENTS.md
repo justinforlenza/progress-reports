@@ -38,7 +38,9 @@ Before you finish, run `vp run check` and `vp test`. Both must pass.
 - Every route stays behind `accessAuth()`. Don't add unauthenticated routes.
 - Send one email per student, with only that student's parents in `to`. Never CC or BCC across families.
 - Only `FROM_EMAIL` may send (the binding enforces this).
-- The app never emails parents automatically. Parent emails go out only from an explicit Send action. Send queues the reports and starts the `SendReports` workflow (`src/workflow.ts`), which sends them one a minute. Cron only emails the teacher.
+- Texts go through voip.ms Email to SMS (`sendText` in `src/email/send.ts`): one message per phone number to `sms@voip.ms`. Report texts hold attendance and grade only. Never log the subject, it holds the security code.
+- One-off messages (`src/routes/message.tsx`) send each address and phone its own message, since the people listed may be from different families.
+- The app never emails or texts parents automatically. Parent messages go out only from an explicit Send action. Send queues the reports and starts the `SendReports` workflow (`src/workflow.ts`), which sends them one a minute. Cron only emails the teacher.
 - Deactivate students and groups. Don't delete them, because history must survive.
-- Sending must be idempotent: skip rows where `sent_at` is set and record `send_error` when a send fails.
+- Sending must be idempotent: skip rows where `sent_at` is set and recipients already in `deliveries`, and record `send_error` when a send fails.
 - No real student data in tests, fixtures or commits. Secrets go in `.dev.vars` (gitignored) or `wrangler secret`.

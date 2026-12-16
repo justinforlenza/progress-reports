@@ -9,6 +9,7 @@ import { BatchBadge } from './ui'
 import { api } from './routes/api'
 import { groups } from './routes/groups'
 import { history } from './routes/history'
+import { message } from './routes/message'
 import { students } from './routes/students'
 import { weeks } from './routes/weeks'
 
@@ -101,6 +102,7 @@ app.route('/students', students)
 app.route('/weeks', weeks)
 app.route('/api', api)
 app.route('/history', history)
+app.route('/message', message)
 
 export { app }
 export { SendReports } from './workflow'
